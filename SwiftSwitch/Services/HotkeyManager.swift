@@ -10,8 +10,8 @@ import AppKit
 import CoreGraphics
 
 protocol HotkeyManagerDelegate: AnyObject {
-    /// Called when Tab (or Shift+Tab) is pressed while holding the modifier
-    /// - Parameter backward: true if Shift was held (Reverse), false otherwise
+    /// Called when Tab is pressed while holding the modifier (forward) or when Shift is pressed while holding the modifier (backward)
+    /// - Parameter backward: true if modifier + Shift was pressed (backward), false if modifier + Tab was pressed (forward)
     func onSelectionChange(backward: Bool)
     
     /// Called when the Modifier (Option) is released
@@ -35,6 +35,7 @@ class HotkeyManager {
     
     // State tracking
     private var isMonitoring = false
+    private var wasOptionHeld = false
     
     private init() {}
     
@@ -98,13 +99,25 @@ class HotkeyManager {
     /// This method is called from the C-Function callback
     fileprivate func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         
-        // 1. Handle FlagsChanged (Detecting Option Release)
+        // 1. Handle FlagsChanged (Detecting Option Release and Option + Shift)
         if type == .flagsChanged {
             let flags = event.flags
+            let isOptionHeld = flags.contains(kTargetModifier)
+            
+            // Detect when Shift is pressed while Option is already held (backward navigation)
+            // We only trigger when Option was already held and now Shift is also present
+            if wasOptionHeld && isOptionHeld && flags.contains(.maskShift) {
+                DispatchQueue.main.async {
+                    self.delegate?.onSelectionChange(backward: true)
+                }
+            }
             
             // If the target modifier (Option) is NO LONGER in the flags, it was released.
             // Note: We check if the bitmask does NOT contain .maskAlternate
-            if !flags.contains(kTargetModifier) {
+            if !isOptionHeld {
+                // Reset state
+                wasOptionHeld = false
+                
                 // Determine if we need to commit actions.
                 // You might want to add a state check here (e.g., only commit if window is visible)
                 // but usually calling the delegate is safe.
@@ -112,6 +125,8 @@ class HotkeyManager {
                 DispatchQueue.main.async {
                     self.delegate?.onSelectionCommit()
                 }
+            } else {
+                wasOptionHeld = true
             }
             
             // We never consume FlagsChanged events, we just observe them.
@@ -124,14 +139,11 @@ class HotkeyManager {
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             let flags = event.flags
             
-            // Check if it is Option + Tab
+            // Check if it is Option + Tab (always forward navigation)
             if keyCode == kTabKeyCode && flags.contains(kTargetModifier) {
                 
-                // Check if Shift is also held (Backwards navigation)
-                let isBackward = flags.contains(.maskShift)
-                
                 DispatchQueue.main.async {
-                    self.delegate?.onSelectionChange(backward: isBackward)
+                    self.delegate?.onSelectionChange(backward: false)
                 }
                 
                 // CRITICAL: Return nil to CONSUME the event.
