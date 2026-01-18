@@ -9,8 +9,10 @@ import SwiftUI
 import AppKit
 
 class AppSwitcherWindow: NSWindow {
+    private var hostingView: NSHostingView<AnyView>?
+    
     init(contentView: some View) {
-        let hostingView = NSHostingView(rootView: contentView)
+        let hostingView = NSHostingView(rootView: AnyView(contentView))
         // Calculate width based on primary display (50% with max limit)
         let width = AppSwitcherWindow.calculateSwitcherWidth()
         // Initial size, will adjust based on content
@@ -23,7 +25,14 @@ class AppSwitcherWindow: NSWindow {
             defer: false
         )
         
+        self.hostingView = hostingView
         self.contentView = hostingView
+        
+        // Configure the hosting view's layer for rounded corners
+        hostingView.wantsLayer = true
+        hostingView.layer?.cornerRadius = 12
+        hostingView.layer?.masksToBounds = true
+        
         self.isOpaque = false
         self.backgroundColor = .clear
         // Use popUpMenu level to float above everything without activating app
@@ -113,6 +122,13 @@ class AppSwitcherWindow: NSWindow {
                     var frame = self.frame
                     frame.size = contentSize
                     self.setFrame(frame, display: false)
+                }
+                
+                // Ensure the hosting view's layer is properly configured
+                if let hostingView = self.hostingView {
+                    hostingView.wantsLayer = true
+                    hostingView.layer?.cornerRadius = 12
+                    hostingView.layer?.masksToBounds = true
                 }
             }
             

@@ -84,24 +84,21 @@ struct WindowRowView: View {
                     .frame(width: 32, height: 32)
                     .foregroundColor(.secondary)
             }
-            
-            // Text Column
+
             VStack(alignment: .leading, spacing: 2) {
                 if item.isWindowless {
-                    // Scenario A: App has no windows
                     Text("No windows")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                     
                     Text(item.appName)
                         .font(.system(size: 11))
-                        .foregroundColor(.secondary.opacity(0.5)) // Manual "tertiary"
-                } else {	
-                    // Scenario B: Standard Window
+                        .foregroundColor(.secondary.opacity(0.5))
+                } else {
                     Text(item.title.isEmpty ? item.appName : item.title)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.primary)
-                        .lineLimit(1) // Prevent long titles from breaking layout
+                        .lineLimit(1)
                     
                     Text(item.appName)
                         .font(.system(size: 11))
@@ -111,17 +108,15 @@ struct WindowRowView: View {
             
             Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color.accentColor.opacity(0.15))
             }
         }
-        // Visually dim the "No Window" apps slightly to de-emphasize them
         .opacity(item.isWindowless ? 0.5 : 1.0)
-        .contentShape(Rectangle()) // Ensures the empty space in Spacer() is clickable
+        .contentShape(Rectangle())
     }
 }
 
@@ -138,7 +133,11 @@ struct VisualEffectView: NSViewRepresentable {
     }
     
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
+        if nsView.material != material {
+            nsView.material = material
+        }
+        if nsView.blendingMode != blendingMode {
+            nsView.blendingMode = blendingMode
+        }
     }
 }
