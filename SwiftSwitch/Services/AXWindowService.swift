@@ -72,8 +72,8 @@ final class AXWindowService {
         }
     }
 
-    /// Brings a specific window to front by ID/title/pid (activate app, then match and focus). Used when richer matching is needed.
-    func bringWindowToFront(windowID: CGWindowID, windowTitle: String, ownerPID: pid_t) {
+    /// Brings a specific window to front by ID/title/pid (activate app, then match and focus). sameBoundsIndex was computed at open so we don't re-query CG on release.
+    func bringWindowToFront(windowID: CGWindowID, windowTitle: String, ownerPID: pid_t, sameBoundsIndex: Int) {
         guard AccessibilityManager.shared.hasAccessibilityPermissions else {
             AppActivationService.shared.activate(pid: ownerPID)
             return
@@ -86,7 +86,8 @@ final class AXWindowService {
             self?.performFocusAfterActivation(
                 ownerPID: ownerPID,
                 windowTitle: windowTitle,
-                targetBounds: targetBounds
+                targetBounds: targetBounds,
+                sameBoundsIndex: sameBoundsIndex
             )
         }
     }
@@ -100,7 +101,7 @@ final class AXWindowService {
         return axTitle == title
     }
 
-    private func performFocusAfterActivation(ownerPID: pid_t, windowTitle: String, targetBounds: CGRect?) {
+    private func performFocusAfterActivation(ownerPID: pid_t, windowTitle: String, targetBounds: CGRect?, sameBoundsIndex: Int) {
         let appElement = AXUIElementCreateApplication(ownerPID)
         var windowsRef: CFTypeRef?
 
@@ -110,26 +111,32 @@ final class AXWindowService {
         let screenHeight = NSScreen.main?.frame.height ?? 0
         let tolerance: CGFloat = 15
 
-        // 1) When we have targetBounds, try exact bounds match (both coord systems: CG=top-left, AX often=bottom-left)
+        // 1) When we have targetBounds, collect AX windows that match bounds (and optionally title), then pick by sameBoundsIndex (computed at open).
         if let targetBounds = targetBounds {
-            for window in windows {
-                guard let (axPosition, axSize) = getAXPositionAndSize(window) else { continue }
+            let matchingAXWindows = windows.filter { window in
+                guard let (axPosition, axSize) = getAXPositionAndSize(window) else { return false }
                 let axTopLeftY = screenHeight - axPosition.y - axSize.height
-                // Try CG coords (top-left) vs AX converted to top-left
                 let matchTopLeft = abs(axPosition.x - targetBounds.origin.x) < tolerance
                     && abs(axTopLeftY - targetBounds.origin.y) < tolerance
                     && abs(axSize.width - targetBounds.width) < tolerance
                     && abs(axSize.height - targetBounds.height) < tolerance
-                // Try same coord system (in case AX also uses top-left on this system)
                 let matchRaw = abs(axPosition.x - targetBounds.origin.x) < tolerance
                     && abs(axPosition.y - targetBounds.origin.y) < tolerance
                     && abs(axSize.width - targetBounds.width) < tolerance
                     && abs(axSize.height - targetBounds.height) < tolerance
-                if matchTopLeft || matchRaw {
-                    raiseAndFocus(window)
-                    return
-                }
+                if !matchTopLeft && !matchRaw { return false }
+                if windowTitle.isEmpty { return true }
+                var titleRef: CFTypeRef?
+                AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef)
+                return (titleRef as? String) ?? "" == windowTitle
             }
+
+            if !matchingAXWindows.isEmpty {
+                let index = min(sameBoundsIndex, matchingAXWindows.count - 1)
+                raiseAndFocus(matchingAXWindows[index])
+                return
+            }
+
             // 2) No exact match: pick AX window whose center is closest to targetBounds center (same-title windows)
             if !windowTitle.isEmpty, let best = findClosestAXWindow(windows: windows, targetBounds: targetBounds, screenHeight: screenHeight, titleFilter: windowTitle) {
                 raiseAndFocus(best)

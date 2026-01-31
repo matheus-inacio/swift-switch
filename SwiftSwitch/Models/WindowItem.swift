@@ -8,7 +8,9 @@ struct WindowItem: Identifiable, Hashable {
     let title: String
     let icon: NSImage?
     let isWindowless: Bool  // Easy flag for UI logic
-    
+    /// Index among windows with same (pid, title, bounds) in CG z-order. Used on activation to pick the right AX window without re-querying CG.
+    let sameBoundsIndex: Int
+
     // Helper to satisfy Identifiable
     var id_wrapper: String { "\(id)-\(pid)" }
 }
