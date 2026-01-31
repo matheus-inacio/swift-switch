@@ -82,7 +82,7 @@ final class AXWindowService {
         let targetBounds = CGWindowListService.shared.bounds(forWindowID: windowID)
         AppActivationService.shared.activate(pid: ownerPID)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             self?.performFocusAfterActivation(
                 ownerPID: ownerPID,
                 windowTitle: windowTitle,
@@ -107,43 +107,43 @@ final class AXWindowService {
         guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
               let windows = windowsRef as? [AXUIElement] else { return }
 
+        let screenHeight = NSScreen.main?.frame.height ?? 0
+        let tolerance: CGFloat = 15
+
+        // 1) When we have targetBounds, try exact bounds match (both coord systems: CG=top-left, AX often=bottom-left)
+        if let targetBounds = targetBounds {
+            for window in windows {
+                guard let (axPosition, axSize) = getAXPositionAndSize(window) else { continue }
+                let axTopLeftY = screenHeight - axPosition.y - axSize.height
+                // Try CG coords (top-left) vs AX converted to top-left
+                let matchTopLeft = abs(axPosition.x - targetBounds.origin.x) < tolerance
+                    && abs(axTopLeftY - targetBounds.origin.y) < tolerance
+                    && abs(axSize.width - targetBounds.width) < tolerance
+                    && abs(axSize.height - targetBounds.height) < tolerance
+                // Try same coord system (in case AX also uses top-left on this system)
+                let matchRaw = abs(axPosition.x - targetBounds.origin.x) < tolerance
+                    && abs(axPosition.y - targetBounds.origin.y) < tolerance
+                    && abs(axSize.width - targetBounds.width) < tolerance
+                    && abs(axSize.height - targetBounds.height) < tolerance
+                if matchTopLeft || matchRaw {
+                    raiseAndFocus(window)
+                    return
+                }
+            }
+            // 2) No exact match: pick AX window whose center is closest to targetBounds center (same-title windows)
+            if !windowTitle.isEmpty, let best = findClosestAXWindow(windows: windows, targetBounds: targetBounds, screenHeight: screenHeight, titleFilter: windowTitle) {
+                raiseAndFocus(best)
+                return
+            }
+        }
+
+        // 3) Fall back to first window with matching title
         for window in windows {
             var titleRef: CFTypeRef?
             AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef)
             let axWindowTitle = (titleRef as? String) ?? ""
-
-            var matched = false
             if !windowTitle.isEmpty, !axWindowTitle.isEmpty, axWindowTitle == windowTitle {
-                matched = true
-            } else if let targetBounds = targetBounds {
-                var positionRef: CFTypeRef?
-                var sizeRef: CFTypeRef?
-                if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionRef) == .success,
-                   AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
-                   let positionValue = positionRef, let sizeValue = sizeRef {
-                    var axPosition = CGPoint.zero
-                    var axSize = CGSize.zero
-                    if AXValueGetValue(positionValue as! AXValue, .cgPoint, &axPosition),
-                       AXValueGetValue(sizeValue as! AXValue, .cgSize, &axSize) {
-                        let axBounds = CGRect(origin: axPosition, size: axSize)
-                        if abs(axBounds.origin.x - targetBounds.origin.x) < 5,
-                           abs(axBounds.origin.y - targetBounds.origin.y) < 5,
-                           abs(axBounds.width - targetBounds.width) < 5,
-                           abs(axBounds.height - targetBounds.height) < 5 {
-                            matched = true
-                        }
-                    }
-                }
-            }
-
-            if matched {
-                var actionNames: CFArray?
-                if AXUIElementCopyActionNames(window, &actionNames) == .success,
-                   let actions = actionNames as? [String],
-                   actions.contains(kAXRaiseAction as String) {
-                    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                }
-                AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                raiseAndFocus(window)
                 return
             }
         }
@@ -153,13 +153,55 @@ final class AXWindowService {
         if AXUIElementCopyAttributeValue(appElement, kAXMainWindowAttribute as CFString, &mainWindowRef) == .success,
            let ref = mainWindowRef {
             let mainWindow = ref as! AXUIElement
-            var actionNames: CFArray?
-            if AXUIElementCopyActionNames(mainWindow, &actionNames) == .success,
-               let actions = actionNames as? [String],
-               actions.contains(kAXRaiseAction as String) {
-                AXUIElementPerformAction(mainWindow, kAXRaiseAction as CFString)
-            }
-            AXUIElementSetAttributeValue(mainWindow, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            raiseAndFocus(mainWindow)
         }
+    }
+
+    private func getAXPositionAndSize(_ window: AXUIElement) -> (CGPoint, CGSize)? {
+        var positionRef: CFTypeRef?
+        var sizeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionRef) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
+              let positionValue = positionRef, let sizeValue = sizeRef else { return nil }
+        var axPosition = CGPoint.zero
+        var axSize = CGSize.zero
+        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &axPosition),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &axSize) else { return nil }
+        return (axPosition, axSize)
+    }
+
+    private func raiseAndFocus(_ window: AXUIElement) {
+        var actionNames: CFArray?
+        if AXUIElementCopyActionNames(window, &actionNames) == .success,
+           let actions = actionNames as? [String],
+           actions.contains(kAXRaiseAction as String) {
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        }
+        AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    }
+
+    /// When exact bounds don't match (e.g. coord system or scaling), pick the window with same title whose center is closest to target center.
+    private func findClosestAXWindow(windows: [AXUIElement], targetBounds: CGRect, screenHeight: CGFloat, titleFilter: String) -> AXUIElement? {
+        let targetCenterX = targetBounds.midX
+        let targetCenterYTopLeft = targetBounds.midY
+        let targetCenterY = screenHeight - targetCenterYTopLeft
+
+        var best: (element: AXUIElement, distance: CGFloat)?
+        for window in windows {
+            var titleRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef)
+            let axTitle = (titleRef as? String) ?? ""
+            if titleFilter.isEmpty || axTitle != titleFilter { continue }
+            guard let (pos, size) = getAXPositionAndSize(window) else { continue }
+            let centerX = pos.x + size.width / 2
+            let centerY = pos.y + size.height / 2
+            let dx = centerX - targetCenterX
+            let dy = centerY - targetCenterY
+            let distance = dx * dx + dy * dy
+            if best == nil || distance < best!.distance {
+                best = (window, distance)
+            }
+        }
+        return best?.element
     }
 }

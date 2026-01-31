@@ -39,9 +39,10 @@ final class CGWindowListService {
     }
 
     /// Bounds for a specific window (e.g. for AX matching). Returns nil if window not found.
+    /// We must find the entry whose kCGWindowNumber matches; the list from optionIncludingWindow can include multiple windows.
     func bounds(forWindowID windowID: CGWindowID) -> CGRect? {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]],
-              let windowDict = windowList.first,
+        guard let windowList = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]] else { return nil }
+        guard let windowDict = windowList.first(where: { ($0[kCGWindowNumber as String] as? CGWindowID) == windowID }),
               let boundsDict = windowDict[kCGWindowBounds as String] as? [String: Any],
               let x = boundsDict["X"] as? CGFloat,
               let y = boundsDict["Y"] as? CGFloat,

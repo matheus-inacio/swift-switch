@@ -13,9 +13,10 @@ class AccessibilityManager {
     
     private init() {}
     
-    /// Check if the app has accessibility permissions
-    /// Uses functional check - actually tests if accessibility APIs work
-    /// This is more reliable in debug mode where code signing changes each build
+    /// Check if the app has accessibility permissions.
+    /// Uses AXIsProcessTrustedWithOptions (the current, non-deprecated API). Avoids
+    /// AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute), which
+    /// can return kAXErrorAPIDisabled (-25212) even when the app is trusted on some macOS versions.
     var hasAccessibilityPermissions: Bool {
         // Check cache first - use cached result if it's recent
         if let cached = cachedPermissionCheck,
@@ -23,31 +24,14 @@ class AccessibilityManager {
             return cached.result
         }
         
-        // If we had a recent successful check, assume permissions are still OK
-        // Don't keep hammering the AX API - it can cause rate limiting
-        if let lastSuccess = lastSuccessfulCheck,
-           Date().timeIntervalSince(lastSuccess) < 60.0 {  // Trust for 60 seconds
-            #if DEBUG
-            print("✅ Using cached permission success (last success \(Int(Date().timeIntervalSince(lastSuccess)))s ago)")
-            #endif
-            cachedPermissionCheck = (true, Date())
-            return true
-        }
-        
         #if DEBUG
-        print("🔍 Performing actual permission check...")
+        print("🔍 Performing permission check (AXIsProcessTrustedWithOptions)...")
         #endif
         
-        // Actually test if we can use accessibility APIs (functional check)
-        let systemWide = AXUIElementCreateSystemWide()
+        // Official API: ask TCC whether this process is trusted for accessibility (no prompt).
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false] as CFDictionary
+        let hasPermissions = AXIsProcessTrustedWithOptions(options)
         
-        // Only do ONE check instead of three to minimize API calls
-        var focusedUIElement: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedUIElement)
-        
-        let hasPermissions = (result == .success)
-        
-        // Track consecutive failures
         if hasPermissions {
             lastSuccessfulCheck = Date()
             consecutiveFailures = 0
@@ -57,13 +41,11 @@ class AccessibilityManager {
         } else {
             consecutiveFailures += 1
             #if DEBUG
-            print("⚠️ Permission check failed: error \(result.rawValue) (attempt \(consecutiveFailures))")
+            print("⚠️ Permission check failed: not trusted (attempt \(consecutiveFailures))")
             #endif
         }
         
-        // Cache the result
         cachedPermissionCheck = (hasPermissions, Date())
-        
         return hasPermissions
     }
     

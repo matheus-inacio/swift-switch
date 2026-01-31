@@ -131,7 +131,11 @@ final class WindowService {
     }
 
     func activateWindow(_ item: WindowItem) {
-        appActivation.activate(pid: item.pid)
-        axWindow.focusWindow(item)
+        if item.isWindowless || item.id == 0 {
+            appActivation.activate(pid: item.pid)
+            return
+        }
+        // Use window ID + bounds so we focus the exact window (e.g. correct Chrome window when multiple have same title)
+        axWindow.bringWindowToFront(windowID: item.id, windowTitle: item.title, ownerPID: item.pid)
     }
 }
