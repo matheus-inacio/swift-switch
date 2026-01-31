@@ -1,10 +1,3 @@
-//
-//  AppSwitcherWindow.swift
-//  SwiftSwitch
-//
-//  Created by Matheus - Trabalho  on 11/01/26.
-//
-
 import SwiftUI
 import AppKit
 
@@ -122,7 +115,7 @@ class AppSwitcherWindow: NSWindow {
                     var frame = self.frame
                     frame.size = contentSize
                     self.setFrame(frame, display: false)
-                }
+            }
                 
                 // Ensure the hosting view's layer is properly configured
                 if let hostingView = self.hostingView {

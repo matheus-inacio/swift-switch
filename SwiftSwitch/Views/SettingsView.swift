@@ -1,10 +1,3 @@
-//
-//  SettingsView.swift
-//  SwiftSwitch
-//
-//  Created by Matheus - Trabalho  on 11/01/26.
-//
-
 import SwiftUI
 import AppKit
 

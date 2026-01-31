@@ -1,10 +1,3 @@
-//
-//  AppSwitcherView.swift
-//  SwiftSwitch
-//
-//  Created by Matheus - Trabalho  on 11/01/26.
-//
-
 import SwiftUI
 import AppKit
 
@@ -35,7 +28,7 @@ struct AppSwitcherView: View {
                         .foregroundColor(.secondary)
                         .padding()
                 } else {
-                    ForEach(Array(viewModel.windows.enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(viewModel.windows.enumerated()), id: \.element.id_wrapper) { index, item in
                         WindowRowView(
                             item: item,
                             isSelected: index == viewModel.selectedIndex

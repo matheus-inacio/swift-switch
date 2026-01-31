@@ -1,10 +1,3 @@
-//
-//  HotkeyManager.swift
-//  SwiftSwitch
-//
-//  Created by Matheus - Trabalho on 11/01/26.
-//
-
 import Foundation
 import AppKit
 import CoreGraphics
