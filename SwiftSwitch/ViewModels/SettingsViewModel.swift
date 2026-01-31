@@ -6,14 +6,12 @@ import Combine
 enum SettingsKey: String {
     case shortcutKeyCode = "shortcutKeyCode"
     case shortcutModifiers = "shortcutModifiers"
-    case delayMilliseconds = "delayMilliseconds"
     case launchAtLogin = "launchAtLogin"
     case hideMenuBarIcon = "hideMenuBarIcon"
 }
 
 extension NSNotification.Name {
     static let shortcutChanged = NSNotification.Name("ShortcutChanged")
-    static let delayChanged = NSNotification.Name("DelayChanged")
     static let launchAtLoginChanged = NSNotification.Name("LaunchAtLoginChanged")
     static let menuBarVisibilityChanged = NSNotification.Name("MenuBarVisibilityChanged")
 }
@@ -21,7 +19,6 @@ extension NSNotification.Name {
 class SettingsViewModel: ObservableObject {
     @Published var shortcutKeyCode: UInt16
     @Published var shortcutModifiers: NSEvent.ModifierFlags
-    @Published var delayMilliseconds: Double
     @Published var launchAtLogin: Bool
     @Published var hideMenuBarIcon: Bool
     
@@ -30,7 +27,6 @@ class SettingsViewModel: ObservableObject {
     // Default values
     private static let defaultShortcutKeyCode: UInt16 = 48 // Tab key
     private static let defaultShortcutModifiers: NSEvent.ModifierFlags = [.option]
-    private static let defaultDelayMilliseconds: Double = 100.0
     private static let defaultLaunchAtLogin: Bool = false
     private static let defaultHideMenuBarIcon: Bool = false
     
@@ -51,13 +47,6 @@ class SettingsViewModel: ObservableObject {
             return Int(Self.defaultShortcutModifiers.rawValue)
         }()
         shortcutModifiers = NSEvent.ModifierFlags(rawValue: UInt(shortcutModifiersRaw))
-        
-        delayMilliseconds = {
-            if let value = userDefaults.object(forKey: SettingsKey.delayMilliseconds.rawValue) as? Double {
-                return value
-            }
-            return Self.defaultDelayMilliseconds
-        }()
         
         launchAtLogin = {
             if let value = userDefaults.object(forKey: SettingsKey.launchAtLogin.rawValue) as? Bool {
@@ -84,14 +73,6 @@ class SettingsViewModel: ObservableObject {
         userDefaults.set(Int(modifiers.rawValue), forKey: SettingsKey.shortcutModifiers.rawValue)
 
         NotificationCenter.default.post(name: .shortcutChanged, object: nil)
-    }
-    
-    func updateDelay(_ delay: Double) {
-        delayMilliseconds = delay
-
-        userDefaults.set(delay, forKey: SettingsKey.delayMilliseconds.rawValue)
-
-        NotificationCenter.default.post(name: .delayChanged, object: nil)
     }
     
     func toggleLaunchAtLogin() {

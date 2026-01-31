@@ -21,7 +21,6 @@ SwiftSwitch is a **minimal** app: it only switches between windows and running a
 - **Alt+Tab (Option+Tab)** — Windows-style window switching; Option+Shift+Tab to go backward
 - **All running apps** — Lists apps with windows and apps running without any visible window (“No windows”)
 - **Configurable shortcut** — Change the activation shortcut in settings
-- **Display delay** — Optional delay before showing the switcher (avoids flashing on quick taps)
 - **Launch at login** — Optional
 - **Hide menu bar icon** — Optional
 

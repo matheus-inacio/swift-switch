@@ -10,7 +10,6 @@ class AppSwitcherViewModel: ObservableObject {
     
     private let windowService = WindowService.shared
     private let settingsViewModel: SettingsViewModel
-    private var delayTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var lastRefreshTime: Date?
     private let minimumRefreshInterval: TimeInterval = 0.1 // Throttle refreshes to max 10/sec
@@ -27,19 +26,8 @@ class AppSwitcherViewModel: ObservableObject {
             return
         }
         
-        // Cancel any existing delay
-        delayTask?.cancel()
-        
-        let delay = settingsViewModel.delayMilliseconds / 1000.0
-        
-        // Start delay task
-        delayTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            
-            guard !Task.isCancelled else { return }
-            
+        Task { @MainActor in
             await refreshApps()
-
             // Always select second item (index 1) since first is current app
             selectedIndex = windows.count > 1 ? 1 : 0
             isVisible = true
@@ -49,7 +37,6 @@ class AppSwitcherViewModel: ObservableObject {
     
     @MainActor
     func hideSwitcher() {
-        delayTask?.cancel()
         if isVisible {
             isVisible = false
             onVisibilityChanged?(false)
@@ -128,7 +115,6 @@ class AppSwitcherViewModel: ObservableObject {
     }
     
     deinit {
-        delayTask?.cancel()
         refreshTask?.cancel()
     }
 }

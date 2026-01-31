@@ -28,23 +28,6 @@ struct SettingsView: View {
                 }
             }
             
-            Section("Behavior") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Display Delay: \(Int(viewModel.delayMilliseconds))ms")
-                    Slider(
-                        value: Binding(
-                            get: { viewModel.delayMilliseconds },
-                            set: { viewModel.updateDelay($0) }
-                        ),
-                        in: 0...500,
-                        step: 10
-                    )
-                    Text("Prevents UI flashing during quick switches")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-            
             Section("Startup") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { viewModel.launchAtLogin },
