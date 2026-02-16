@@ -1,0 +1,117 @@
+import Foundation
+import AppKit
+import SwiftUI
+
+class WindowCoordinator: NSObject {
+    var switcherWindow: AppSwitcherWindow?
+    var settingsWindow: NSWindow?
+    
+    let appSwitcherViewModel: AppSwitcherViewModel
+    let settingsViewModel: SettingsViewModel
+    
+    init(appSwitcherViewModel: AppSwitcherViewModel, settingsViewModel: SettingsViewModel) {
+        self.appSwitcherViewModel = appSwitcherViewModel
+        self.settingsViewModel = settingsViewModel
+        super.init()
+        
+        setupBindings()
+    }
+    
+    private func setupBindings() {
+        // Wire up View Model visibility changes to window actions
+        appSwitcherViewModel.onVisibilityChanged = { [weak self] isVisible in
+            DispatchQueue.main.async {
+                if isVisible {
+                    self?.showSwitcherWindow()
+                } else {
+                    self?.hideSwitcherWindow()
+                }
+            }
+        }
+    }
+    
+    func showSwitcherWindow() {
+        // Create window if needed
+        if switcherWindow == nil {
+            let contentView = AppSwitcherView(viewModel: appSwitcherViewModel)
+            switcherWindow = AppSwitcherWindow(contentView: contentView)
+            switcherWindow?.delegate = self
+            
+            // Add local monitor for navigation keys (Arrows, Enter, Esc)
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                return self?.handleLocalKeyDown(event)
+            }
+        }
+        
+        switcherWindow?.show()
+    }
+    
+    func hideSwitcherWindow() {
+        switcherWindow?.hide()
+    }
+    
+    func showSettingsWindow() {
+        // Activate app so settings window gets focus
+        NSApp.setActivationPolicy(.regular)
+        
+        if settingsWindow == nil {
+            let hostingView = NSHostingView(rootView: SettingsView(viewModel: settingsViewModel))
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 500, height: 400),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.contentView = hostingView
+            window.title = "SwiftSwitch Settings"
+            window.center()
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            settingsWindow = window
+        }
+        
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    
+    // Handle Arrow keys, Enter, Escape when window is open
+    private func handleLocalKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard appSwitcherViewModel.isVisible else { return event }
+        
+        switch event.keyCode {
+        case 125: // Down
+            appSwitcherViewModel.selectNext()
+            return nil
+        case 126: // Up
+            appSwitcherViewModel.selectPrevious()
+            return nil
+        case 36: // Return
+            appSwitcherViewModel.activateSelected()
+            return nil
+        case 53: // Escape
+            appSwitcherViewModel.hideSwitcher()
+            return nil
+        default:
+            return event
+        }
+    }
+}
+
+// MARK: - Window Delegate
+extension WindowCoordinator: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window == settingsWindow {
+            settingsWindow = nil
+            // Verify if we should hide dock icon again if specifically wanted
+            // For now, mirroring original behavior:
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+    
+    func windowDidResignKey(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window == switcherWindow {
+            // Hide if we lose focus (e.g. user clicked elsewhere)
+            appSwitcherViewModel.hideSwitcher()
+        }
+    }
+}

@@ -12,7 +12,7 @@ struct SwiftSwitchApp: App {
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings...") {
-                    appDelegate.showSettings()
+                    appDelegate.windowCoordinator?.showSettingsWindow()
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
