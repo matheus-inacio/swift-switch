@@ -58,8 +58,6 @@ final class WindowTitleService {
         }
     }
 
-    // MARK: - Private
-
     /// One-to-one matching: each AX snapshot is assigned to at most one CG entry (the one it overlaps most).
     private func resolveOneToOne(
         pid: pid_t,

@@ -38,7 +38,8 @@ final class WindowService {
         workQueue.async { [weak self] in
             guard let self else { group.leave(); return }
             let withTitles = self.titleService.resolveTitles(for: rawEntries)
-            let deduped = self.deduplicateByTitleAndOverlap(withTitles)
+            let cleanTitles = self.filterGhostWindows(withTitles)
+            let deduped = self.deduplicateByTitleAndOverlap(cleanTitles)
             let withIndices = self.assignSameBoundsIndices(deduped)
             let items = self.buildWindowItemsParallel(deduped: withIndices)
             resultLock.lock()
@@ -60,11 +61,28 @@ final class WindowService {
         }
 
         group.wait()
-
-        // Windows are already in front-to-back order (CG list + order-preserving dedup).
-        // Sort windowless apps so frontmost appears first.
+.
+        let sortedWindows = sortWindowsByFrontmostApp(windowItemsResult)
         let sortedWindowless = sortWindowlessByFrontmost(windowlessItemsResult)
-        return windowItemsResult + sortedWindowless
+        return sortedWindows + sortedWindowless
+    }
+
+    /// Hoists windows belonging to the frontmost application to the top of the list, preserving relative order.
+    private func sortWindowsByFrontmostApp(_ items: [WindowItem]) -> [WindowItem] {
+        guard let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return items }
+        
+        var frontmostItems: [WindowItem] = []
+        var otherItems: [WindowItem] = []
+        
+        for item in items {
+            if item.pid == frontmostPID {
+                frontmostItems.append(item)
+            } else {
+                otherItems.append(item)
+            }
+        }
+        
+        return frontmostItems + otherItems
     }
 
     /// Puts the frontmost app (if in list) first, then the rest in stable order.
@@ -78,6 +96,26 @@ final class WindowService {
             if aFirst { return true }
             if bFirst { return false }
             return false // preserve original order otherwise
+        }
+    }
+
+    /// Filters out windows that are likely system artifacts/ghosts based on heuristic sizes.
+    private func filterGhostWindows(_ items: [(entry: CGWindowEntry, title: String)]) -> [(entry: CGWindowEntry, title: String)] {
+        return items.filter { item in
+            let isGeneric = item.entry.titleFromCG.isEmpty && item.title == item.entry.appName
+            if isGeneric {
+                let w = item.entry.bounds.width
+                let h = item.entry.bounds.height
+                // 500x500 is a common ghost window size (Antigravity, Brave, Xcode, etc)
+                if w == 500 && h == 500 { return false }
+                // 800x800 is another Xcode ghost/splash window size
+                if w == 800 && h == 800 { return false }
+                // 64x64 is often a Finder icon/artifact
+                if w == 64 && h == 64 { return false }
+                // 96x96 is another potential icon size
+                if w == 96 && h == 96 { return false }
+            }
+            return true
         }
     }
 
