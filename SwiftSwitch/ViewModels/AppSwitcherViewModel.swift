@@ -56,10 +56,6 @@ class AppSwitcherViewModel: ObservableObject {
         
         lastRefreshTime = Date()
         
-        // Don't check permissions here - it causes too many AX API calls
-        // Just try to enumerate and handle errors gracefully
-        // The enumeration will fail gracefully if there are no permissions
-        
         refreshTask?.cancel()
         
         refreshTask = Task { @MainActor in

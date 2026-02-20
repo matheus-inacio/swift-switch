@@ -14,7 +14,7 @@ final class AXWindowService {
 
     private init() {}
 
-    /// Batch-fetches window snapshots for the given PIDs. O(K) AX calls, not O(N) windows.
+    /// Batch-fetches window snapshots for the given PIDs.
     func fetchSnapshots(for pids: Set<pid_t>) -> [pid_t: [AXWindowSnapshot]] {
         var cache: [pid_t: [AXWindowSnapshot]] = [:]
 
@@ -23,7 +23,9 @@ final class AXWindowService {
             var windowsRef: CFTypeRef?
 
             guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-                  let windows = windowsRef as? [AXUIElement] else { continue }
+                  let windows = windowsRef as? [AXUIElement] else {
+                continue
+            }
 
             var snapshots: [AXWindowSnapshot] = []
 
@@ -37,7 +39,9 @@ final class AXWindowService {
                       AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef) == .success,
                       let title = titleRef as? String, !title.isEmpty,
                       let posVal = positionRef as! AXValue?,
-                      let sizeVal = sizeRef as! AXValue? else { continue }
+                      let sizeVal = sizeRef as! AXValue? else {
+                    continue
+                }
 
                 var position = CGPoint.zero
                 var size = CGSize.zero
@@ -73,7 +77,7 @@ final class AXWindowService {
     }
 
     /// Brings a specific window to front by ID/title/pid (activate app, then match and focus). sameBoundsIndex was computed at open so we don't re-query CG on release.
-    func bringWindowToFront(windowID: CGWindowID, windowTitle: String, ownerPID: pid_t, sameBoundsIndex: Int) {
+    func bringWindowToFront(windowID: CGWindowID, windowTitle: String, ownerPID: pid_t, sameBoundsIndex: Int) {        
         guard AccessibilityManager.shared.hasAccessibilityPermissions else {
             AppActivationService.shared.activate(pid: ownerPID)
             return
@@ -89,6 +93,50 @@ final class AXWindowService {
                 targetBounds: targetBounds,
                 sameBoundsIndex: sameBoundsIndex
             )
+        }
+    }
+
+    @_silgen_name("_AXUIElementGetWindow")
+    func _AXUIElementGetWindow(_ element: AXUIElement, _ identifier: inout CGWindowID) -> AXError
+
+    func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {
+        // 1. Activate the application using the modern syntax
+        // For an Accessibility-privileged window switcher triggered by user input,
+        // calling activate() without options is the correct macOS 14+ approach.
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
+        app.activate()
+        
+        // 2. Create the AX application object
+        let appRef = AXUIElementCreateApplication(pid)
+        var windowList: CFTypeRef?
+        
+        // 3. Get all windows of the application
+        let result = AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList)
+        
+        guard result == .success, let windows = windowList as? [AXUIElement] else {
+            print("Could not retrieve windows for PID \(pid)")
+            return
+        }
+        
+        // 4. Iterate to find the matching CGWindowID
+        for window in windows {
+            var currentWindowID: CGWindowID = 0
+            
+            if _AXUIElementGetWindow(window, &currentWindowID) == .success {
+                if currentWindowID == targetID {
+                    
+                    // 5. Raise the window visually
+                    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                    
+                    // 6. Force the window to be the Main window of that app
+                    AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+                    
+                    // 7. Force keyboard focus to this specific window
+                    AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    
+                    return
+                }
+            }
         }
     }
 
