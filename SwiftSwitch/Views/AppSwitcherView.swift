@@ -4,6 +4,7 @@ import AppKit
 struct AppSwitcherView: View {
     @ObservedObject var viewModel: AppSwitcherViewModel
     @State private var switcherWidth: CGFloat = 600
+    @State private var switcherMaxHeight: CGFloat = 600
     
     private func calculateSwitcherWidth() -> CGFloat {
         // Get primary screen (the one with the menu bar)
@@ -20,6 +21,13 @@ struct AppSwitcherView: View {
         return min(calculatedWidth, maxWidth)
     }
     
+    private func calculateSwitcherMaxHeight() -> CGFloat {
+        // Get primary screen (the one with the menu bar)
+        let primaryScreen = NSScreen.screens.first ?? NSScreen.main ?? NSScreen()
+        // Limit the window list to 80% of the screen height
+        return primaryScreen.visibleFrame.height * 0.8
+    }
+    
     var body: some View {
         if viewModel.isVisible {
             VStack(spacing: 4) {
@@ -28,16 +36,21 @@ struct AppSwitcherView: View {
                         .foregroundColor(.secondary)
                         .padding()
                 } else {
-                    ForEach(Array(viewModel.windows.enumerated()), id: \.element.id_wrapper) { index, item in
-                        WindowRowView(
-                            item: item,
-                            isSelected: index == viewModel.selectedIndex
-                        )
-                        .onTapGesture {
-                            viewModel.selectApp(at: index)
-                            viewModel.activateSelected()
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(spacing: 4) {
+                            ForEach(Array(viewModel.windows.enumerated()), id: \.element.id_wrapper) { index, item in
+                                WindowRowView(
+                                    item: item,
+                                    isSelected: index == viewModel.selectedIndex
+                                )
+                                .onTapGesture {
+                                    viewModel.selectApp(at: index)
+                                    viewModel.activateSelected()
+                                }
+                            }
                         }
                     }
+                    .frame(maxHeight: switcherMaxHeight)
                 }
             }
             .padding(12)
@@ -48,8 +61,9 @@ struct AppSwitcherView: View {
             .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
             .frame(width: switcherWidth)
             .onAppear {
-                // Calculate width once on appear to avoid layout recursion
+                // Calculate dimensions once on appear to avoid layout recursion
                 switcherWidth = calculateSwitcherWidth()
+                switcherMaxHeight = calculateSwitcherMaxHeight()
                 // Don't refresh apps here - it causes layout recursion
                 // Apps are already refreshed when showSwitcher() is called
             }
