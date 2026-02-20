@@ -20,15 +20,18 @@ final class CGWindowListService {
             kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
+
+        guard let sortedWindows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID) as? [[String: Any]] else {
+            return []
+        }
         
-        /*do {
-            let jsonData = try JSONSerialization.data(withJSONObject: list, options: .prettyPrinted)
-            if let jsonString = String(data: jsonData, encoding: .utf8) {
-                print(jsonString)
+        let sortOrder = sortedWindows.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
+            if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
+                dict[windowId] = pair.offset
             }
-        } catch {
-            print("Error serializing window list to JSON: \(error.localizedDescription)")
-        }*/
+        }
         
         let regularApps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular
@@ -87,6 +90,10 @@ final class CGWindowListService {
                 isWindowless: false,
                 sameBoundsIndex: currentIndex
             )
+        }.sorted { windowA, windowB in
+            let rankA = sortOrder[windowA.id] ?? Int.max
+            let rankB = sortOrder[windowB.id] ?? Int.max
+            return rankA < rankB
         }
     }
 

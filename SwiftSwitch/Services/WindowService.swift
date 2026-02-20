@@ -61,11 +61,5 @@ final class WindowService {
         }
 
         axWindow.bringWindowToFront(windowID: item.id, processID: item.pid)
-        
-        /*axWindow.bringWindowToFront(
-            windowID: item.id,
-            windowTitle: item.title, 
-            ownerPID: item.pid, 
-            sameBoundsIndex: item.sameBoundsIndex)*/
     }
 }
