@@ -28,6 +28,8 @@ class AppSwitcherViewModel: ObservableObject {
         
         Task { @MainActor in
             await refreshApps()
+            // Don't open the switcher if there are no windows to show
+            guard !windows.isEmpty else { return }
             // Always select second item (index 1) since first is current app
             selectedIndex = windows.count > 1 ? 1 : 0
             isVisible = true
