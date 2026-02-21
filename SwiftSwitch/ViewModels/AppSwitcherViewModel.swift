@@ -61,7 +61,7 @@ class AppSwitcherViewModel: ObservableObject {
         refreshTask?.cancel()
         
         refreshTask = Task { @MainActor in
-            let enumeratedWindows = windowService.enumerateWindowsAndApps()
+            let enumeratedWindows = await windowService.enumerateWindowsAndApps()
             
             guard !Task.isCancelled else { return }
             

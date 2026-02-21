@@ -53,7 +53,7 @@ final class ScreenCaptureKitService {
                     pid: pid,
                     appName: window.owningApplication?.applicationName ?? "",
                     title: title,
-                    icon: iconShared.icon(for: runningApp),
+                    icon: await iconShared.icon(for: runningApp),
                     isWindowless: false,
                     sameBoundsIndex: currentIndex
                 ))

@@ -77,22 +77,21 @@ struct WindowRowView: View {
     
     var body: some View {
         HStack(spacing: 12) {
-            // App Icon
             if let icon = item.icon {
                 Image(nsImage: icon)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 32, height: 32)
-                    .cornerRadius(6)
+                    .frame(width: 24, height: 24)
+                    .cornerRadius(4)
             } else {
                 Image(systemName: "app.fill")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 24, height: 24)
                     .foregroundColor(.secondary)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 if item.isWindowless {
                     Text("No windows")
                         .font(.system(size: 14, weight: .medium))
@@ -106,10 +105,6 @@ struct WindowRowView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                    
-                    Text(item.appName)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
                 }
             }
             

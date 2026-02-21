@@ -11,8 +11,8 @@ final class WindowService {
 
     private init() {}
 
-    func enumerateWindowsAndApps() -> [WindowItem] {
-        let items = cgWindowList.getOnScreenWindows()
+    func enumerateWindowsAndApps() async -> [WindowItem] {
+        let items = await cgWindowList.getOnScreenWindows()
         #if DEBUG
         if items.isEmpty {
             print("⚠️ getOnScreenWindows returned empty - possible permission issue")

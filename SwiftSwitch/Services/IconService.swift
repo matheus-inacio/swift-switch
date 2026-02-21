@@ -1,45 +1,45 @@
-import Foundation
 import AppKit
 
-final class IconService {
+final actor IconService {
     static let shared = IconService()
-
     private let iconCache = NSCache<NSString, NSImage>()
 
     private init() {
         iconCache.countLimit = 50
-        iconCache.totalCostLimit = 10 * 1024 * 1024 // 10MB
+        iconCache.totalCostLimit = 20 * 1024 * 1024 
     }
 
-    /// Returns a cached or freshly extracted icon for the given process ID.
-    func icon(for pid: pid_t) -> NSImage? {
-        guard let app = NSRunningApplication(processIdentifier: pid) else {
-            return nil
-        }
-        return icon(for: app)
-    }
-
-    /// Returns a cached or freshly extracted icon for the given running application.
-    func icon(for app: NSRunningApplication) -> NSImage? {
-        guard let bundleID = app.bundleIdentifier else {
-            return nil
-        }
-
-        if let cached = iconCache.object(forKey: bundleID as NSString) {
+    func icon(for app: NSRunningApplication) async -> NSImage? {
+        let cacheKey = (app.bundleIdentifier ?? app.executableURL?.path ?? "\(app.processIdentifier)") as NSString
+        
+        if let cached = iconCache.object(forKey: cacheKey) {
             return cached
         }
 
-        let icon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "")
-        icon.size = NSSize(width: 32, height: 32)
+        let resizedIcon = await Task.detached(priority: .userInitiated) {
+            let rawIcon = app.icon ?? NSWorkspace.shared.icon(forFile: app.bundleURL?.path ?? "")
+            return IconService.downsample(rawIcon, to: NSSize(width: 32, height: 32))
+        }.value
 
-        let cost = Int(icon.size.width * icon.size.height * 4)
-        iconCache.setObject(icon, forKey: bundleID as NSString, cost: cost)
-
-        return icon
+        let cost = IconService.calculateCost(for: resizedIcon)
+        iconCache.setObject(resizedIcon, forKey: cacheKey, cost: cost)
+        
+        return resizedIcon
     }
 
-    /// Clears the icon cache (e.g. when memory pressure or on demand).
-    func invalidateCache() {
-        iconCache.removeAllObjects()
+    private static func downsample(_ image: NSImage, to size: NSSize) -> NSImage {
+        let newImage = NSImage(size: size)
+        newImage.lockFocus()
+        image.draw(in: NSRect(origin: .zero, size: size),
+                   from: .zero,
+                   operation: .sourceOver,
+                   fraction: 1.0)
+        newImage.unlockFocus()
+        return newImage
+    }
+
+    private static func calculateCost(for image: NSImage) -> Int {
+        let scale = NSScreen.main?.backingScaleFactor ?? 2.0
+        return Int(image.size.width * image.size.height * 4 * (scale * scale))
     }
 }
