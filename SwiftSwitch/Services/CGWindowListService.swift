@@ -9,27 +9,27 @@ final actor CGWindowListService {
 
     func getOnScreenWindows() async -> [WindowItem] {
         // 1. Fetch Window Info (Still synchronous C-API call)
-        guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-              let sortedWindows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        guard let allWindows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              let windowsCurrentWorkspace = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
 
         // Pre-compute sort order
-        let sortOrder = sortedWindows.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
+        let sortOrder = windowsCurrentWorkspace.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
             if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
                 dict[windowId] = pair.offset
             }
         }
 
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        
+
         // 2. Use a Task Group to fetch icons and build items in parallel
         return await withTaskGroup(of: WindowItem?.self) { group in
             var seenPIDs = Set<pid_t>()
             var perAppZIndex: [pid_t: Int] = [:]
 
             // First Pass: Windows
-            for entry in windows {
+            for entry in allWindows {
                 guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else {
                     continue
                 }
@@ -85,6 +85,7 @@ final actor CGWindowListService {
                         title: windowTitle,
                         icon: icon,
                         isWindowless: false,
+                        diferentWorkspace: sortOrder[windowId] == nil,
                         sameBoundsIndex: currentIndex
                     )
                 }
@@ -105,6 +106,7 @@ final actor CGWindowListService {
                         title: "",
                         icon: icon,
                         isWindowless: true,
+                        diferentWorkspace: false,
                         sameBoundsIndex: 0
                     )
                 }
