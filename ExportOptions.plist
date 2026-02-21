@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+        SwiftSwitch Export Options
+        ─────────────────────────
+        Method: mac-application
+          → Direct distribution (no App Store, no notarization required).
+          → Correct for an accessibility-based app with no sandbox.
+
+        signingStyle: automatic
+          → Xcode picks the best available identity on this machine.
+          → If no Developer ID is configured it falls back to ad-hoc signing,
+            which is fine for local use / sharing with trusted users.
+
+        stripSwiftSymbols: true
+          → Reduces binary size by removing Swift standard library debug info.
+
+        compileBitcode: false
+          → Bitcode is deprecated on macOS and not needed for distribution.
+    -->
+
+    <!-- Distribution method -->
+    <key>method</key>
+    <string>mac-application</string>
+
+    <!-- Signing -->
+    <key>signingStyle</key>
+    <string>automatic</string>
+
+    <!-- SwiftSwitch requires full Accessibility access; sandbox must stay OFF -->
+    <key>providesMacOSApp</key>
+    <true/>
+
+    <!-- Binary optimizations -->
+    <key>stripSwiftSymbols</key>
+    <true/>
+    <key>compileBitcode</key>
+    <false/>
+</dict>
+</plist>
