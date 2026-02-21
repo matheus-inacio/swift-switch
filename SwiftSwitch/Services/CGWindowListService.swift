@@ -33,6 +33,11 @@ final actor CGWindowListService {
                 guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else {
                     continue
                 }
+                
+                guard let sharing = entry[kCGWindowSharingState as String] as? Int,
+                      sharing != 0 else {
+                    continue
+                }
 
                 guard let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
                       let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
