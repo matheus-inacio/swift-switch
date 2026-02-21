@@ -12,8 +12,6 @@ final class RunningApplicationService {
 
     private init() {}
 
-    /// Returns regular apps that have no window in the given set of PIDs (e.g. PIDs from CG window list).
-    /// Excludes self and Finder when they have no windows.
     func windowlessApps(excludingPIDsWithWindows pidsWithWindows: Set<pid_t>) -> [WindowlessAppInfo] {
         let selfBundleID = Bundle.main.bundleIdentifier
 
