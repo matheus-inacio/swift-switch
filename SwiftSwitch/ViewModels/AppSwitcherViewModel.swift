@@ -106,7 +106,7 @@ class AppSwitcherViewModel: ObservableObject {
         let service = windowService
         hideSwitcher()
         Task.detached {
-            service.activateWindow(selectedItem)
+            await service.activateWindow(selectedItem)
         }
     }
     
