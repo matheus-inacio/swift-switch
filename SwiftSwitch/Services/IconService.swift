@@ -5,8 +5,8 @@ final actor IconService {
     private let iconCache = NSCache<NSString, NSImage>()
 
     private init() {
-        iconCache.countLimit = 50
-        iconCache.totalCostLimit = 20 * 1024 * 1024 
+        iconCache.countLimit = 30
+        iconCache.totalCostLimit = 5 * 1024 * 1024 // 5 MB is plenty for 32×32 icons
     }
 
     func icon(for app: NSRunningApplication) async -> NSImage? {

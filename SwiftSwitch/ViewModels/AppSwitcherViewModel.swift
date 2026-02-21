@@ -42,6 +42,7 @@ class AppSwitcherViewModel: ObservableObject {
         if isVisible {
             isVisible = false
             onVisibilityChanged?(false)
+            windows = []
         }
     }
     
