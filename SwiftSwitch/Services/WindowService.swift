@@ -21,7 +21,7 @@ final class WindowService {
         return items
     }
 
-    func activateWindow(_ item: WindowItem) {
+    nonisolated func activateWindow(_ item: WindowItem) {
         if item.isWindowless || item.id == 0 {
             appActivation.activate(pid: item.pid)
             return

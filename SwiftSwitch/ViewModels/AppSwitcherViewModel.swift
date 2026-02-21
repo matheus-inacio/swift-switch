@@ -103,8 +103,11 @@ class AppSwitcherViewModel: ObservableObject {
         guard selectedIndex >= 0 && selectedIndex < windows.count else { return }
         
         let selectedItem = windows[selectedIndex]
-        windowService.activateWindow(selectedItem)
+        let service = windowService
         hideSwitcher()
+        Task.detached {
+            service.activateWindow(selectedItem)
+        }
     }
     
     @MainActor
