@@ -16,6 +16,9 @@ class LaunchAtLoginManager {
             return mainAppService.status == .enabled
         }
         set {
+            let isCurrentlyEnabled = mainAppService.status == .enabled
+            guard newValue != isCurrentlyEnabled else { return }
+            
             do {
                 if newValue {
                     try mainAppService.register()

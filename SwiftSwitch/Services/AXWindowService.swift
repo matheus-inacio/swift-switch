@@ -52,13 +52,13 @@ final class AXWindowService {
         return cache
     }
     
-    func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {
+    func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {        
+        NSRunningApplication(processIdentifier: pid)?.activate()
+        
         let appRef = AXUIElementCreateApplication(pid)
         var windowList: CFTypeRef?
-
         guard AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
               let windows = windowList as? [AXUIElement] else {
-            NSRunningApplication(processIdentifier: pid)?.activate()
             return
         }
 
@@ -71,8 +71,6 @@ final class AXWindowService {
                 break
             }
         }
-
-        NSRunningApplication(processIdentifier: pid)?.activate()
     }
 }
 

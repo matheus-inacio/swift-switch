@@ -33,6 +33,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // 5. Observers
         setupObservers()
+        
+        // 6. Show Settings if launched manually
+        if !isLaunchedAtLogin() {
+            coordinator.showSettingsWindow()
+        }
     }
     
     private func setupObservers() {
@@ -58,6 +63,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     func applicationDidBecomeActive(_ notification: Notification) {
         // No need to do anything here - hotkey monitoring is already running
+    }
+    
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        windowCoordinator?.showSettingsWindow()
+        return true
+    }
+    
+    private func isLaunchedAtLogin() -> Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication) &&
+               event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == DescType(keyAELaunchedAsLogInItem)
     }
 }
 
