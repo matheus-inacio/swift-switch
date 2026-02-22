@@ -8,6 +8,9 @@ class AppSwitcherViewModel: ObservableObject {
     @Published var selectedIndex: Int = 0
     @Published var isVisible: Bool = false
     
+    private var isRefreshing: Bool = false
+    private var pendingCommit: Bool = false
+    
     private let windowService = WindowService.shared
     private let settingsViewModel: SettingsViewModel
     private var refreshTask: Task<Void, Never>?
@@ -21,13 +24,28 @@ class AppSwitcherViewModel: ObservableObject {
     
     @MainActor
     func showSwitcher() {
-        // If already visible, don't do anything (navigation is handled separately)
-        if isVisible {
+        // If already visible or currently refreshing data, don't do anything
+        if isVisible || isRefreshing {
             return
         }
         
+        isRefreshing = true
+        pendingCommit = false
+        
         Task { @MainActor in
             await refreshApps()
+            isRefreshing = false
+            
+            // If the user released Alt quickly while we were refreshing, commit now
+            if pendingCommit {
+                pendingCommit = false
+                if !windows.isEmpty {
+                    selectedIndex = windows.count > 1 ? 1 : 0
+                    activateSelected()
+                }
+                return
+            }
+            
             // Don't open the switcher if there are no windows to show
             guard !windows.isEmpty else { return }
             // Always select second item (index 1) since first is current app
@@ -39,6 +57,7 @@ class AppSwitcherViewModel: ObservableObject {
     
     @MainActor
     func hideSwitcher() {
+        pendingCommit = false
         if isVisible {
             isVisible = false
             onVisibilityChanged?(false)
@@ -107,6 +126,16 @@ class AppSwitcherViewModel: ObservableObject {
         hideSwitcher()
         Task.detached {
             await service.activateWindow(selectedItem)
+        }
+    }
+    
+    @MainActor
+    func commitSelection() {
+        if isVisible {
+            activateSelected()
+        } else if isRefreshing {
+            pendingCommit = true
+            print("⏳ Commit requested while refreshing, will execute once ready")
         }
     }
     

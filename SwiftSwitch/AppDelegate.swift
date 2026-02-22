@@ -92,9 +92,9 @@ extension AppDelegate: HotkeyManagerDelegate {
     // 2. Option Released
     func onSelectionCommit() {
         Task { @MainActor in
-            guard let viewModel = appSwitcherViewModel, viewModel.isVisible else { return }
-            print("✅ Option released - Activating selected app")
-            viewModel.activateSelected()
+            guard let viewModel = appSwitcherViewModel else { return }
+            print("✅ Option released - Committing selection")
+            viewModel.commitSelection()
         }
     }
 }
