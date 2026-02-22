@@ -13,11 +13,6 @@ final class WindowService {
 
     func enumerateWindowsAndApps() async -> [WindowItem] {
         let items = await cgWindowList.getOnScreenWindows()
-        #if DEBUG
-        if items.isEmpty {
-            print("⚠️ getOnScreenWindows returned empty - possible permission issue")
-        }
-        #endif
         return items
     }
 

@@ -70,9 +70,6 @@ class AppSwitcherViewModel: ObservableObject {
         // Throttle refreshes to prevent overwhelming the Accessibility API
         if let lastRefresh = lastRefreshTime,
            Date().timeIntervalSince(lastRefresh) < minimumRefreshInterval {
-            #if DEBUG
-            print("⏱️ Skipping refresh - too soon after last refresh")
-            #endif
             return
         }
         
@@ -84,14 +81,6 @@ class AppSwitcherViewModel: ObservableObject {
             let enumeratedWindows = await windowService.enumerateWindowsAndApps()
             
             guard !Task.isCancelled else { return }
-            
-            #if DEBUG
-            if enumeratedWindows.isEmpty {
-                print("⚠️ Refresh returned no windows")
-            } else {
-                print("✅ Refreshed apps - found \(enumeratedWindows.count) items")
-            }
-            #endif
             
             windows = enumeratedWindows
             
@@ -135,7 +124,6 @@ class AppSwitcherViewModel: ObservableObject {
             activateSelected()
         } else if isRefreshing {
             pendingCommit = true
-            print("⏳ Commit requested while refreshing, will execute once ready")
         }
     }
     
