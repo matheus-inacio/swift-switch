@@ -20,7 +20,10 @@ class MenuBarManager: NSObject {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem?.button {
-            button.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "SwiftSwitch")
+            let image = NSImage(named: "menubar-icon-outline")
+            image?.size = NSSize(width: 18, height: 18)
+            image?.isTemplate = true
+            button.image = image
             button.action = #selector(menuBarButtonClicked)
             button.target = self
         }
