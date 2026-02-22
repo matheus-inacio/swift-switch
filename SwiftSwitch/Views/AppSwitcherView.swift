@@ -100,10 +100,6 @@ struct WindowRowView: View {
                     Text("No windows")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
-                    
-                    Text(item.appName)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary.opacity(0.5))
                 } else {
                     Text(item.title.isEmpty ? item.appName : item.title)
                         .font(.system(size: 14, weight: .medium))

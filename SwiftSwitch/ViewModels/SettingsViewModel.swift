@@ -4,8 +4,7 @@ import AppKit
 import Combine
 
 enum SettingsKey: String {
-    case shortcutKeyCode = "shortcutKeyCode"
-    case shortcutModifiers = "shortcutModifiers"
+    case shortcutModifier = "shortcutModifier"
     case launchAtLogin = "launchAtLogin"
     case hideMenuBarIcon = "hideMenuBarIcon"
 }
@@ -16,37 +15,52 @@ extension NSNotification.Name {
     static let menuBarVisibilityChanged = NSNotification.Name("MenuBarVisibilityChanged")
 }
 
+enum ModifierKey: Int, CaseIterable, Identifiable {
+    case option = 524288   // NSEvent.ModifierFlags.option.rawValue
+    case command = 1048576 // NSEvent.ModifierFlags.command.rawValue
+    case control = 262144  // NSEvent.ModifierFlags.control.rawValue
+    
+    var id: Int { self.rawValue }
+    
+    var name: String {
+        switch self {
+        case .option: return "Option (⌥)"
+        case .command: return "Command (⌘)"
+        case .control: return "Control (⌃)"
+        }
+    }
+    
+    var cgEventFlag: CGEventFlags {
+        switch self {
+        case .option: return .maskAlternate
+        case .command: return .maskCommand
+        case .control: return .maskControl
+        }
+    }
+}
+
 class SettingsViewModel: ObservableObject {
-    @Published var shortcutKeyCode: UInt16
-    @Published var shortcutModifiers: NSEvent.ModifierFlags
+    @Published var shortcutModifier: ModifierKey
     @Published var launchAtLogin: Bool
     @Published var hideMenuBarIcon: Bool
     
     private let userDefaults = UserDefaults.standard
     
     // Default values
-    private static let defaultShortcutKeyCode: UInt16 = 48 // Tab key
-    private static let defaultShortcutModifiers: NSEvent.ModifierFlags = [.option]
+    private static let defaultShortcutModifier: ModifierKey = .option
     private static let defaultLaunchAtLogin: Bool = false
     private static let defaultHideMenuBarIcon: Bool = false
     
     init() {
         let userDefaults = UserDefaults.standard
         
-        shortcutKeyCode = {
-            if let value = userDefaults.object(forKey: SettingsKey.shortcutKeyCode.rawValue) as? Int {
-                return UInt16(value)
+        shortcutModifier = {
+            if let value = userDefaults.object(forKey: SettingsKey.shortcutModifier.rawValue) as? Int,
+               let modifier = ModifierKey(rawValue: value) {
+                return modifier
             }
-            return Self.defaultShortcutKeyCode
+            return Self.defaultShortcutModifier
         }()
-        
-        let shortcutModifiersRaw: Int = {
-            if let value = userDefaults.object(forKey: SettingsKey.shortcutModifiers.rawValue) as? Int {
-                return value
-            }
-            return Int(Self.defaultShortcutModifiers.rawValue)
-        }()
-        shortcutModifiers = NSEvent.ModifierFlags(rawValue: UInt(shortcutModifiersRaw))
         
         launchAtLogin = {
             if let value = userDefaults.object(forKey: SettingsKey.launchAtLogin.rawValue) as? Bool {
@@ -65,31 +79,22 @@ class SettingsViewModel: ObservableObject {
         LaunchAtLoginManager.shared.isEnabled = launchAtLogin
     }
     
-    func updateShortcut(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
-        shortcutKeyCode = keyCode
-        shortcutModifiers = modifiers
-        
-        userDefaults.set(Int(keyCode), forKey: SettingsKey.shortcutKeyCode.rawValue)
-        userDefaults.set(Int(modifiers.rawValue), forKey: SettingsKey.shortcutModifiers.rawValue)
-
+    func updateShortcutModifier(_ modifier: ModifierKey) {
+        shortcutModifier = modifier
+        userDefaults.set(modifier.rawValue, forKey: SettingsKey.shortcutModifier.rawValue)
         NotificationCenter.default.post(name: .shortcutChanged, object: nil)
     }
     
     func toggleLaunchAtLogin() {
         launchAtLogin.toggle()
-        
         userDefaults.set(launchAtLogin, forKey: SettingsKey.launchAtLogin.rawValue)
-
         LaunchAtLoginManager.shared.isEnabled = launchAtLogin
-
         NotificationCenter.default.post(name: .launchAtLoginChanged, object: nil)
     }
     
     func toggleMenuBarVisibility() {
         hideMenuBarIcon.toggle()
-
         userDefaults.set(hideMenuBarIcon, forKey: SettingsKey.hideMenuBarIcon.rawValue)
-
         NotificationCenter.default.post(name: .menuBarVisibilityChanged, object: nil)
     }
 }

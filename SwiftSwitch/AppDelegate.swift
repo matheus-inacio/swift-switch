@@ -36,11 +36,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupObservers() {
-        // Restart hotkey if user changes settings (though currently HotkeyManager uses constants)
+        // Restart hotkey if user changes settings
         NotificationCenter.default.addObserver(forName: .shortcutChanged, object: nil, queue: .main) { _ in
             print("ℹ️ Shortcut changed notification received")
-             // If HotkeyManager supports dynamic keys, update it here.
-             // HotkeyManager.shared.updateConfiguration(...)
+            HotkeyManager.shared.loadConfiguration()
         }
         
         // Observe permission changes to auto-start if user grants access

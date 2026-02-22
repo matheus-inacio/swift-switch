@@ -23,16 +23,29 @@ class HotkeyManager {
     // Configuration
     // 48 is the hardware key code for "Tab"
     private let kTabKeyCode: Int64 = 48
-    // The modifier to watch (Option/Alt)
-    private let kTargetModifier: CGEventFlags = .maskAlternate
+    // The modifier to watch (Option/Alt by default)
+    private var kTargetModifier: CGEventFlags = .maskAlternate
     
     // State tracking
     private var isMonitoring = false
     private var wasOptionHeld = false
     
-    private init() {}
+    private init() {
+        loadConfiguration()
+    }
     
-    /// Starts the Event Tap to intercept Option + Tab
+    func loadConfiguration() {
+        let userDefaults = UserDefaults.standard
+        if let value = userDefaults.object(forKey: "shortcutModifier") as? Int,
+           let modifierKey = ModifierKey(rawValue: value) {
+            kTargetModifier = modifierKey.cgEventFlag
+        } else {
+            kTargetModifier = ModifierKey.option.cgEventFlag
+        }
+        print("⚙️ [HotkeyManager] Configuration loaded. Target modifier: \(kTargetModifier.rawValue)")
+    }
+    
+    /// Starts the Event Tap to intercept Modifier + Tab
     func startMonitoring() {
         guard !isMonitoring else { return }
         
