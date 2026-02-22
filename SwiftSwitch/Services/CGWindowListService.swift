@@ -8,23 +8,23 @@ final actor CGWindowListService {
     private init() {}
 
     func getOnScreenWindows() async -> [WindowItem] {
-        // 1. Fetch Window Info (Still synchronous C-API call)
-        guard let allWindows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-              let windowsCurrentWorkspace = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        // 1. Fetch Window Info off the actor's thread to avoid blocking it
+        async let allWindowsTask: [[String: Any]]? = Task.detached {
+            CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        }.value
+        
+        async let currentWorkspaceTask: [[String: Any]]? = Task.detached {
+            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        }.value
+        
+        guard let allWindows = await allWindowsTask else {
             return []
-        }
-
-        // Pre-compute sort order
-        let sortOrder = windowsCurrentWorkspace.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
-            if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
-                dict[windowId] = pair.offset
-            }
         }
 
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
 
         // 2. Use a Task Group to fetch icons and build items in parallel
-        return await withTaskGroup(of: WindowItem?.self) { group in
+        let results = await withTaskGroup(of: WindowItem?.self) { group in
             var seenPIDs = Set<pid_t>()
             var perAppZIndex: [pid_t: Int] = [:]
 
@@ -85,7 +85,6 @@ final actor CGWindowListService {
                         title: windowTitle,
                         icon: icon,
                         isWindowless: false,
-                        diferentWorkspace: sortOrder[windowId] == nil,
                         sameBoundsIndex: currentIndex
                     )
                 }
@@ -106,25 +105,37 @@ final actor CGWindowListService {
                         title: "",
                         icon: icon,
                         isWindowless: true,
-                        diferentWorkspace: false,
                         sameBoundsIndex: 0
                     )
                 }
             }
 
-            // 3. Collect and sort results
-            var results = [WindowItem]()
+            // 3. Collect results
+            var groupResults = [WindowItem]()
             for await item in group {
                 if let item = item {
-                    results.append(item)
+                    groupResults.append(item)
                 }
             }
 
-            return results.sorted {
-                let order1 = sortOrder[$0.id] ?? Int.max
-                let order2 = sortOrder[$1.id] ?? Int.max
-                return order1 < order2
+            return groupResults
+        }
+
+        guard let windowsCurrentWorkspace = await currentWorkspaceTask else {
+            return results
+        }
+
+        // Pre-compute sort order
+        let sortOrder = windowsCurrentWorkspace.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
+            if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
+                dict[windowId] = pair.offset
             }
+        }
+
+        return results.sorted {
+            let order1 = sortOrder[$0.id] ?? Int.max
+            let order2 = sortOrder[$1.id] ?? Int.max
+            return order1 < order2
         }
     }
 }

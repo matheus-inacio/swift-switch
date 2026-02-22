@@ -55,7 +55,6 @@ final class ScreenCaptureKitService {
                     title: title,
                     icon: await iconShared.icon(for: runningApp),
                     isWindowless: false,
-                    diferentWorkspace: false,
                     sameBoundsIndex: currentIndex
                 ))
             }
