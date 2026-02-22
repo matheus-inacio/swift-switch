@@ -1,0 +1,35 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="winFrontGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#0A84FF" />
+            <stop offset="100%" stop-color="#0062D6" />
+        </linearGradient>
+
+        <filter id="windowShadow" x="-10%" y="-10%" width="120%" height="120%">
+             <feDropShadow dx="0" dy="15" stdDeviation="20" flood-color="#000000" flood-opacity="0.4" />
+        </filter>
+         <filter id="windowShadowFront" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="20" stdDeviation="25" flood-color="#000000" flood-opacity="0.5" />
+        </filter>
+    </defs>
+
+    <g filter="url(#windowShadow)">
+        <rect x="160" y="180" width="560" height="420" rx="24" fill="#176087" />
+        
+        <g transform="translate(200, 220)">
+            <circle cx="0" cy="0" r="9" fill="#808080" />
+            <circle cx="30" cy="0" r="9" fill="#808080" />
+            <circle cx="60" cy="0" r="9" fill="#808080" />
+        </g>
+    </g>
+
+    <g filter="url(#windowShadowFront)">
+        <rect x="304" y="424" width="560" height="420" rx="24" fill="#1d84b5" />
+        
+        <g transform="translate(344, 464)">
+            <circle cx="0" cy="0" r="9" fill="#FF5F56" />
+            <circle cx="30" cy="0" r="9" fill="#FFBD2E" />
+            <circle cx="60" cy="0" r="9" fill="#27C93F" />
+        </g>
+    </g>
+</svg>

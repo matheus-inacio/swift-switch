@@ -32,35 +32,28 @@ fi
 
 echo "=== Creating DMG ==="
 
-# Remove existing DMG and temporary files if they exist
+# Remove existing DMG if it exists
 rm -f "$DMG_PATH"
-rm -f "$TEMP_DMG"
 
-# Create a temporary read-write DMG
-echo "Creating temporary DMG..."
-hdiutil create -volname "$APP_NAME" -srcfolder "$APP_PATH" -ov -format UDRW "$TEMP_DMG"
+# Create a staging directory
+STAGING_DIR="$BUILD_DIR/dmg_stage"
+echo "Preparing staging directory..."
+rm -rf "$STAGING_DIR"
+mkdir -p "$STAGING_DIR"
 
-# Mount the temporary DMG
-echo "Mounting temporary DMG..."
-DEVICE=$(hdiutil attach -readwrite -noverify -noautoopen "$TEMP_DMG" | egrep '^/dev/' | sed 1q | awk '{print $1}')
+# Copy the app to the staging directory
+cp -R "$APP_PATH" "$STAGING_DIR/"
 
-# Wait a moment to ensure it's fully mounted
-sleep 2
-
-# Add the Applications symlink inside the DMG for drag-and-drop installation
+# Add the Applications symlink inside the staging directory for drag-and-drop installation
 echo "Adding Applications folder symlink..."
-ln -s /Applications "/Volumes/$APP_NAME/Applications"
+ln -s /Applications "$STAGING_DIR/Applications"
 
-# Unmount the temporary DMG
-echo "Unmounting temporary DMG..."
-hdiutil detach "$DEVICE"
+# Create a compressed DMG directly from the staging directory
+echo "Creating compressed DMG..."
+hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING_DIR" -ov -format UDZO -imagekey zlib-level=9 "$DMG_PATH"
 
-# Convert the temporary DMG to a compressed, read-only DMG
-echo "Compressing DMG..."
-hdiutil convert "$TEMP_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG_PATH"
-
-# Clean up temporary DMG
-rm -f "$TEMP_DMG"
+# Clean up staging directory
+rm -rf "$STAGING_DIR"
 
 echo "=== Success ==="
 echo "DMG created at: $DMG_PATH"
