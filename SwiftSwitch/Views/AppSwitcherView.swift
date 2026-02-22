@@ -55,8 +55,12 @@ struct AppSwitcherView: View {
             }
             .padding(12)
             .background {
-                VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
+                ZStack {
+                    VisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
+                    Color.black.opacity(0.15)
+                }
             }
+            .preferredColorScheme(.dark)
             .cornerRadius(12)
             .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
             .frame(width: switcherWidth)
@@ -131,6 +135,7 @@ struct VisualEffectView: NSViewRepresentable {
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
         return view
     }
     
