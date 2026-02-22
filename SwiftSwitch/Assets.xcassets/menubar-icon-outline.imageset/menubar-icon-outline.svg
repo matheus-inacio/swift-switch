@@ -1,0 +1,8 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+    <g fill="none" stroke="black" stroke-width="60" stroke-linecap="butt" stroke-linejoin="round">
+        <!-- Background window outline -->
+        <path d="M 304 600 L 224 600 A 64 64 0 0 1 160 536 L 160 244 A 64 64 0 0 1 224 180 L 656 180 A 64 64 0 0 1 720 244 L 720 424" />
+        <!-- Foreground window outline -->
+        <rect x="304" y="424" width="560" height="420" rx="64" ry="64" />
+    </g>
+</svg>
