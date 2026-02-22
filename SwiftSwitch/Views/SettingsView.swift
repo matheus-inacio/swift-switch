@@ -34,6 +34,15 @@ struct SettingsView: View {
                     set: { _ in viewModel.toggleMenuBarVisibility() }
                 ))
             }
+            
+            Section("Actions") {
+                Button(action: {
+                    NSApplication.shared.terminate(nil)
+                }) {
+                    Text("Quit SwiftSwitch")
+                        .foregroundColor(.red)
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 500, height: 400)
