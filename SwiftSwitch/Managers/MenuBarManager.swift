@@ -11,7 +11,6 @@ class MenuBarManager: NSObject {
         self.windowCoordinator = windowCoordinator
         super.init()
         
-        setupMenuBar()
         setupObservers()
         updateMenuBarVisibility()
     }
@@ -62,7 +61,14 @@ class MenuBarManager: NSObject {
     }
     
     private func updateMenuBarVisibility() {
-        statusItem?.isVisible = !(settingsViewModel.hideMenuBarIcon)
+        if settingsViewModel.hideMenuBarIcon {
+            statusItem?.isVisible = false
+        } else {
+            if statusItem == nil {
+                setupMenuBar()
+            }
+            statusItem?.isVisible = true
+        }
     }
     
     @objc private func menuBarButtonClicked() { /* Handled by menu */ }
