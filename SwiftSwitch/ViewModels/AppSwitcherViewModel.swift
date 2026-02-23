@@ -60,8 +60,14 @@ class AppSwitcherViewModel: ObservableObject {
         pendingCommit = false
         if isVisible {
             isVisible = false
-            onVisibilityChanged?(false)
             windows = []
+            
+            // Delay ordering out the window to the next run loop cycle.
+            // This prevents the NSVisualEffectView from canceling its XPC 
+            // session mid-transaction when Modifier is released extremely fast.
+            DispatchQueue.main.async { [weak self] in
+                self?.onVisibilityChanged?(false)
+            }
         }
     }
     

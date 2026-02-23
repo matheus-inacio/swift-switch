@@ -20,12 +20,10 @@ class WindowCoordinator: NSObject {
     private func setupBindings() {
         // Wire up View Model visibility changes to window actions
         appSwitcherViewModel.onVisibilityChanged = { [weak self] isVisible in
-            DispatchQueue.main.async {
-                if isVisible {
-                    self?.showSwitcherWindow()
-                } else {
-                    self?.hideSwitcherWindow()
-                }
+            if isVisible {
+                self?.showSwitcherWindow()
+            } else {
+                self?.hideSwitcherWindow()
             }
         }
     }
@@ -33,8 +31,7 @@ class WindowCoordinator: NSObject {
     func showSwitcherWindow() {
         // Create window if needed
         if switcherWindow == nil {
-            let contentView = AppSwitcherView(viewModel: appSwitcherViewModel)
-            switcherWindow = AppSwitcherWindow(contentView: contentView)
+            switcherWindow = AppSwitcherWindow(viewModel: appSwitcherViewModel)
             switcherWindow?.delegate = self
             
             // Add local monitor for navigation keys (Arrows, Enter, Esc)
