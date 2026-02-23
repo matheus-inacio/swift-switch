@@ -40,10 +40,29 @@ class WindowCoordinator: NSObject {
             }
         }
         
+        // Cancel any pending show request using RunLoop
+        NSObject.cancelPreviousPerformRequests(
+            withTarget: self, 
+            selector: #selector(presentSwitcherWindow),
+            object: nil)
+        
+        // Add a small delay using the RunLoop - Absolute lowest memory footprint 
+        // (0 closure allocations, 0 task allocations)
+        self.perform(
+            #selector(presentSwitcherWindow),
+            with: nil,
+            afterDelay: 0.08)
+    }
+    
+    @objc private func presentSwitcherWindow() {
         switcherWindow?.show()
     }
     
     func hideSwitcherWindow() {
+        NSObject.cancelPreviousPerformRequests(
+            withTarget: self,
+            selector: #selector(presentSwitcherWindow),
+            object: nil)
         switcherWindow?.hide()
     }
     
