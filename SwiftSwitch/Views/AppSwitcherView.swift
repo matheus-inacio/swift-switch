@@ -37,7 +37,7 @@ struct AppSwitcherView: View {
                         .padding()
                 } else {
                     ScrollView(.vertical, showsIndicators: true) {
-                        VStack(spacing: 4) {
+                        LazyVStack(spacing: 4) {
                             ForEach(Array(viewModel.windows.enumerated()), id: \.element.id_wrapper) { index, item in
                                 WindowRowView(
                                     item: item,
