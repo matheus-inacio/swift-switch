@@ -213,6 +213,8 @@ class WindowRowView: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let selectionLayer = CALayer()
     
+    private static let fallbackIcon = NSImage(contentsOfFile: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns")
+    
     var index: Int = 0
     
     init(item: WindowItem) {
@@ -232,6 +234,7 @@ class WindowRowView: NSView {
         titleLabel.isBordered = false
         titleLabel.drawsBackground = false
         titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
         
         addSubview(imageView)
         addSubview(titleLabel)
@@ -267,30 +270,41 @@ class WindowRowView: NSView {
     }
     
     func update(with item: WindowItem) {
-        // Setup Icon
+        // Evaluate Icon
+        var finalImage: NSImage?
+        var isSymbol = false
+        
         if let icon = item.icon {
-            imageView.image = icon
+            finalImage = icon
         } else {
-            imageView.image = NSImage(contentsOfFile: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns")
+            finalImage = WindowRowView.fallbackIcon
         }
         
-        if imageView.image == nil {
+        if finalImage == nil {
             if #available(macOS 11.0, *) {
-                imageView.image = NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil)
-                imageView.contentTintColor = .secondaryLabelColor
+                finalImage = NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil)
+                isSymbol = true
             }
         }
+
+        imageView.image = finalImage
         
-        // Setup Label
+        if #available(macOS 11.0, *) {
+             if isSymbol {
+                 imageView.contentTintColor = .secondaryLabelColor
+             } else {
+                 imageView.contentTintColor = nil
+             }
+        }
+        
+        // Evaluate Label Data
         if item.isWindowless {
             titleLabel.stringValue = "No windows"
             titleLabel.textColor = .secondaryLabelColor
-            titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
             self.alphaValue = 0.5
         } else {
             titleLabel.stringValue = item.title.isEmpty ? item.appName : item.title
             titleLabel.textColor = .labelColor
-            titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
             self.alphaValue = 1.0
         }
     }

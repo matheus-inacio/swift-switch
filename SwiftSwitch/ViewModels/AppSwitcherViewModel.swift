@@ -60,7 +60,6 @@ class AppSwitcherViewModel: ObservableObject {
         pendingCommit = false
         if isVisible {
             isVisible = false
-            windows = []
             
             // Delay ordering out the window to the next run loop cycle.
             // This prevents the NSVisualEffectView from canceling its XPC 
