@@ -112,3 +112,9 @@ extension AppDelegate: HotkeyManagerDelegate {
         }
     }
 }
+
+#if !DEBUG
+public func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
+    // Print is disabled in Release builds to avoid exposing internal logic and slightly improve performance.
+}
+#endif

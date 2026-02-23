@@ -6,13 +6,8 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		C167E5FA2F4A4BB3000A193A /* SkyLight.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C167E5F92F4A4BB3000A193A /* SkyLight.framework */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		C11718742F13E5B400257119 /* SwiftSwitch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftSwitch.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		C167E5F92F4A4BB3000A193A /* SkyLight.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SkyLight.framework; path = ../../../../../System/Library/PrivateFrameworks/SkyLight.framework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -28,7 +23,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C167E5FA2F4A4BB3000A193A /* SkyLight.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -55,7 +49,6 @@
 		C167E5F82F4A4BB3000A193A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				C167E5F92F4A4BB3000A193A /* SkyLight.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";

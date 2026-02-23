@@ -21,6 +21,9 @@ xcodebuild \
   -project "${APP_NAME}.xcodeproj" \
   -scheme "${APP_NAME}" \
   -configuration Release \
+  STRIP_INSTALLED_PRODUCT=YES \
+  COPY_PHASE_STRIP=YES \
+  DEAD_CODE_STRIPPING=YES \
   clean build \
   CONFIGURATION_BUILD_DIR="$BUILD_DIR" \
   -quiet
