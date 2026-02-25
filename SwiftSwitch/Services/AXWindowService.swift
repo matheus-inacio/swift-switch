@@ -9,50 +9,6 @@ final class AXWindowService {
     private var axElementCache: [CGWindowID: AXUIElement] = [:]
     
     private init() {}
-
-    func fetchSnapshots(for pids: Set<pid_t>) -> [pid_t: [AXWindowSnapshot]] {
-        var cache: [pid_t: [AXWindowSnapshot]] = [:]
-        
-        for pid in pids {
-            let appElement = AXUIElementCreateApplication(pid)
-            var windowsRef: CFTypeRef?
-            
-            guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-                  let windows = windowsRef as? [AXUIElement] else {
-                continue
-            }
-            
-            var snapshots: [AXWindowSnapshot] = []
-            
-            for window in windows {
-                var positionRef: CFTypeRef?
-                var sizeRef: CFTypeRef?
-                var titleRef: CFTypeRef?
-                
-                guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionRef) == .success,
-                      AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
-                      AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef) == .success,
-                      let title = titleRef as? String, !title.isEmpty,
-                      let posVal = positionRef as! AXValue?,
-                      let sizeVal = sizeRef as! AXValue? else {
-                    continue
-                }
-                
-                var position = CGPoint.zero
-                var size = CGSize.zero
-                AXValueGetValue(posVal, .cgPoint, &position)
-                AXValueGetValue(sizeVal, .cgSize, &size)
-                
-                snapshots.append(AXWindowSnapshot(frame: CGRect(origin: position, size: size), title: title))
-            }
-            
-            if !snapshots.isEmpty {
-                cache[pid] = snapshots
-            }
-        }
-        
-        return cache
-    }
     
     func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {
         NSRunningApplication(processIdentifier: pid)?.activate()
@@ -146,11 +102,6 @@ final class AXWindowService {
         
         return nil
     }
-}
-
-struct AXWindowSnapshot {
-    let frame: CGRect
-    let title: String
 }
 
 @_silgen_name("_AXUIElementGetWindow")

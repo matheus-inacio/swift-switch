@@ -139,8 +139,3 @@ final actor CGWindowListService {
         }
     }
 }
-
-struct CGWindowEntry {
-    let windowItem: WindowItem
-    let bounds: CGRect
-}
