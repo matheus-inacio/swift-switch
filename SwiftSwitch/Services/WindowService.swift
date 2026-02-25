@@ -12,7 +12,8 @@ final class WindowService {
     private init() {}
 
     func enumerateWindowsAndApps() async -> [WindowItem] {
-        let items = await cgWindowList.getOnScreenWindows()
+        let items = await cgWindowList.getOnScreenWindows()        
+        axWindow.cleanupCache(validWindowItems: items)        
         return items
     }
 

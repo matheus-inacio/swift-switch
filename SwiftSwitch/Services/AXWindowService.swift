@@ -93,7 +93,29 @@ final class AXWindowService {
         }
     }
 
-    func findWindowByBruteForce(windowID targetID: CGWindowID, processID pid: pid_t) -> AXUIElement? {
+    func cleanupCache(validWindowItems: [WindowItem]) {
+        var validWindowIDs = Set<CGWindowID>()
+        validWindowIDs.reserveCapacity(validWindowItems.count)
+        
+        for item in validWindowItems {
+            if item.id != 0 {
+                validWindowIDs.insert(item.id)
+            }
+        }
+
+        var keysToRemove = [CGWindowID]()
+        for key in axElementCache.keys {
+            if !validWindowIDs.contains(key) {
+                keysToRemove.append(key)
+            }
+        }
+
+        for key in keysToRemove {
+            axElementCache[key] = nil
+        }
+    }
+
+    private func findWindowByBruteForce(windowID targetID: CGWindowID, processID pid: pid_t) -> AXUIElement? {
         // A remoteToken for AX elements is 20 bytes: 4 bytes (PID) + 4 bytes (0) + 4 bytes ('coco') + 8 bytes (Element ID)
         var remoteToken = Data(count: 20)
         
