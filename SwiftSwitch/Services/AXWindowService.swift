@@ -6,6 +6,8 @@ import ApplicationServices
 final class AXWindowService {
     static let shared = AXWindowService()
     
+    private var axElementCache: [CGWindowID: AXUIElement] = [:]
+    
     private init() {}
 
     func fetchSnapshots(for pids: Set<pid_t>) -> [pid_t: [AXWindowSnapshot]] {
@@ -63,6 +65,12 @@ final class AXWindowService {
             AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         }
         
+        // 0. Check cache first
+        if let cachedWindow = axElementCache[targetID] {
+            focus(window: cachedWindow)
+            return
+        }
+        
         // 1. Try standard current-space Windows first
         var windowList: CFTypeRef?
         if AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
@@ -71,6 +79,7 @@ final class AXWindowService {
             for window in windows {
                 var currentWindowID: CGWindowID = 0
                 if _AXUIElementGetWindow(window, &currentWindowID) == .success, currentWindowID == targetID {
+                    axElementCache[targetID] = window
                     focus(window: window)
                     return
                 }
@@ -79,6 +88,7 @@ final class AXWindowService {
 
         // 2. Fallback to Brute-Force ONLY if normal API fails
         if let fallbackWindow = findWindowByBruteForce(windowID: targetID, processID: pid) {
+            axElementCache[targetID] = fallbackWindow
             focus(window: fallbackWindow)
         }
     }
