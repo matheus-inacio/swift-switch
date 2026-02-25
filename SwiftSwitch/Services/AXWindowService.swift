@@ -52,25 +52,67 @@ final class AXWindowService {
         return cache
     }
     
-    func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {        
+    func bringWindowToFront(windowID targetID: CGWindowID, processID pid: pid_t) {
         NSRunningApplication(processIdentifier: pid)?.activate()
         
         let appRef = AXUIElementCreateApplication(pid)
+
+        func focus(window: AXUIElement) {
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        }
+        
+        // 1. Try standard current-space Windows first
         var windowList: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
-              let windows = windowList as? [AXUIElement] else {
-            return
+        if AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
+        let windows = windowList as? [AXUIElement] {
+            
+            for window in windows {
+                var currentWindowID: CGWindowID = 0
+                if _AXUIElementGetWindow(window, &currentWindowID) == .success, currentWindowID == targetID {
+                    focus(window: window)
+                    return
+                }
+            }
         }
 
-        for window in windows {
-            var currentWindowID: CGWindowID = 0
-            if _AXUIElementGetWindow(window, &currentWindowID) == .success, currentWindowID == targetID {
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-                AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        // 2. Fallback to Brute-Force ONLY if normal API fails
+        if let fallbackWindow = findWindowByBruteForce(windowID: targetID, processID: pid) {
+            focus(window: fallbackWindow)
+        }
+    }
+
+    func findWindowByBruteForce(windowID targetID: CGWindowID, processID pid: pid_t) -> AXUIElement? {
+        // A remoteToken for AX elements is 20 bytes: 4 bytes (PID) + 4 bytes (0) + 4 bytes ('coco') + 8 bytes (Element ID)
+        var remoteToken = Data(count: 20)
+        
+        remoteToken.replaceSubrange(0..<4, with: withUnsafeBytes(of: pid) { Data($0) })
+        remoteToken.replaceSubrange(4..<8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
+        remoteToken.replaceSubrange(8..<12, with: withUnsafeBytes(of: Int32(0x636f636f)) { Data($0) }) // 'coco' in hex
+        
+        // Use standard GCD to limit execution time to 100ms
+        let timeout = DispatchTime.now() + .milliseconds(100)
+        
+        // Iterate from element ID 0 to 1000 guessing the Accessibility Window ID
+        for axUiElementId: UInt64 in 0..<1000 {
+            remoteToken.replaceSubrange(12..<20, with: withUnsafeBytes(of: axUiElementId) { Data($0) })
+            
+            // Attempt to create the Accessibility connection via the token payload
+            if let unmanagedElement = _AXUIElementCreateWithRemoteToken(remoteToken as CFData),
+            let axUiElement = unmanagedElement.takeRetainedValue() as AXUIElement? {
+                var currentWindowID: CGWindowID = 0
+                if _AXUIElementGetWindow(axUiElement, &currentWindowID) == .success, currentWindowID == targetID {
+                    return axUiElement
+                }
+            }
+            
+            if DispatchTime.now() >= timeout {
                 break
             }
         }
+        
+        return nil
     }
 }
 
@@ -81,3 +123,6 @@ struct AXWindowSnapshot {
 
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ identifier: inout CGWindowID) -> AXError
+
+@_silgen_name("_AXUIElementCreateWithRemoteToken") @discardableResult
+func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?
