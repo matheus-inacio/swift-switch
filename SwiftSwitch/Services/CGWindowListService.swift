@@ -4,6 +4,8 @@ import Quartz
 final actor CGWindowListService {
     static let shared = CGWindowListService()
     private let iconService = IconService.shared
+    
+    private var lastKnownZIndex: [CGWindowID: Int] = [:]
 
     private init() {}
 
@@ -125,17 +127,109 @@ final actor CGWindowListService {
             return results
         }
 
+        let resultIds = Set(results.map { $0.id })
+
         // Pre-compute sort order
-        let sortOrder = windowsCurrentWorkspace.enumerated().reduce(into: [CGWindowID: Int]()) { dict, pair in
-            if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
-                dict[windowId] = pair.offset
+        var finalSortOrder = windowsCurrentWorkspace
+            .filter { window in
+                guard let windowId = window[kCGWindowNumber as String] as? CGWindowID else {
+                    return false
+                }
+                return resultIds.contains(windowId)
             }
+            .enumerated()
+            .reduce(into: [CGWindowID: Int]()) { dict, pair in
+                if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
+                    dict[windowId] = pair.offset
+                }
+            }
+
+        // Process missing windows sorted by their last known z-index to maintain deterministic order
+        let missingWindows = results
+            .filter { !$0.title.isEmpty && finalSortOrder[$0.id] == nil }
+            .sorted { w1, w2 in
+                let idx1 = lastKnownZIndex[w1.id] ?? Int.max
+                let idx2 = lastKnownZIndex[w2.id] ?? Int.max
+                return idx1 < idx2
+            }
+
+        var readjustedWindows = Set<CGWindowID>()
+
+        for window in missingWindows {
+            guard let previousIndex = lastKnownZIndex[window.id] else {
+                // insert end sort order list
+                let maxIndex = finalSortOrder.values.max() ?? 0
+                finalSortOrder[window.id] = maxIndex + 1
+                readjustedWindows.insert(window.id)
+                continue
+            }
+            
+            if previousIndex == 0 {
+                // insert window in sortORder at position one (moving all to below it)
+                for (id, index) in finalSortOrder {
+                    if index >= 1 {
+                        finalSortOrder[id] = index + 1
+                    }
+                }
+                finalSortOrder[window.id] = 1
+                readjustedWindows.insert(window.id)
+                continue
+            }
+
+            // find all windows with index lower then the previous index
+            let windowsOnTop = finalSortOrder
+                .filter { $0.value < previousIndex }
+                .map { $0.key }
+            
+            // get all previous windows on top
+            let previousWindowOnTop = lastKnownZIndex
+                .filter { $0.value < previousIndex }
+                .map { $0.key }
+            
+            // compare the to lists and find the true net difference in windows on top
+            let currentSet = Set(windowsOnTop)
+            let previousSet = Set(previousWindowOnTop)
+            
+            // Windows placed on top that weren't there before (shifts us DOWN, so we add)
+            let addedWindowsOnTop = currentSet.subtracting(previousSet).count
+            
+            // Windows that were on top but are no longer there (shifts us UP, so we subtract)
+            let removedWindowsOnTop = previousSet.subtracting(currentSet).count
+            
+            // The net shift in position
+            let differenceWindowsOnTop = addedWindowsOnTop - removedWindowsOnTop
+            
+            // add to sortOrder in the position previousIndex + diferenceWindowsOnTop (with safe guards for max array lenght)
+            let newPosition = max(1, previousIndex + differenceWindowsOnTop)
+            
+            for (id, index) in finalSortOrder {
+                if index >= newPosition {
+                    finalSortOrder[id] = index + 1
+                }
+            }
+            finalSortOrder[window.id] = newPosition
+            readjustedWindows.insert(window.id)
         }
 
+        lastKnownZIndex = finalSortOrder
+
         return results.sorted {
-            let order1 = sortOrder[$0.id] ?? Int.max
-            let order2 = sortOrder[$1.id] ?? Int.max
+            let order1 = finalSortOrder[$0.id] ?? Int.max
+            let order2 = finalSortOrder[$1.id] ?? Int.max
             return order1 < order2
         }
+    }
+    
+    func updateSelectedCache(windowId: CGWindowID){
+        guard let oldIdx = lastKnownZIndex[windowId] else {
+            return;
+        }
+
+        for (id, index) in lastKnownZIndex {
+            if index < oldIdx {
+                lastKnownZIndex[id] = index + 1
+            }
+        }
+        lastKnownZIndex[windowId] = 0
     }
 }

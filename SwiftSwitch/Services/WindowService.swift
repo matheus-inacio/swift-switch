@@ -24,5 +24,8 @@ final class WindowService {
         }
 
         axWindow.bringWindowToFront(windowID: item.id, processID: item.pid)
+        Task {
+            await cgWindowList.updateSelectedCache(windowId: item.id)
+        }
     }
 }
