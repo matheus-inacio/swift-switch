@@ -15,7 +15,7 @@ final actor CGWindowListService {
             CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         }.value
         
-        async let currentWorkspaceTask: [[String: Any]]? = Task.detached {
+        async let windowsOnScreenTask: [[String: Any]]? = Task.detached {
             CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         }.value
         
@@ -26,7 +26,7 @@ final actor CGWindowListService {
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
 
         // 2. Use a Task Group to fetch icons and build items in parallel
-        let results = await withTaskGroup(of: WindowItem?.self) { group in
+        let windowsToReturn = await withTaskGroup(of: WindowItem?.self) { group in
             var seenPIDs = Set<pid_t>()
             var perAppZIndex: [pid_t: Int] = [:]
 
@@ -123,99 +123,49 @@ final actor CGWindowListService {
             return groupResults
         }
 
-        guard let windowsCurrentWorkspace = await currentWorkspaceTask else {
-            return results
+        guard let windowsOnScreen = await windowsOnScreenTask else {
+            return windowsToReturn
         }
 
-        let resultIds = Set(results.map { $0.id })
+        let windoIds = Set(windowsToReturn.map { $0.id })
 
-        // Pre-compute sort order
-        var finalSortOrder = windowsCurrentWorkspace
-            .filter { window in
-                guard let windowId = window[kCGWindowNumber as String] as? CGWindowID else {
-                    return false
-                }
-                return resultIds.contains(windowId)
+        var sortedWindowIds: [CGWindowID] = windowsOnScreen.compactMap { window in
+            guard let windowId = window[kCGWindowNumber as String] as? CGWindowID,
+                  windoIds.contains(windowId) else {
+                return nil
             }
-            .enumerated()
-            .reduce(into: [CGWindowID: Int]()) { dict, pair in
-                if let windowId = pair.element[kCGWindowNumber as String] as? CGWindowID {
-                    dict[windowId] = pair.offset
-                }
-            }
+            return windowId
+        }
 
-        // Process missing windows sorted by their last known z-index to maintain deterministic order
-        let missingWindows = results
-            .filter { !$0.title.isEmpty && finalSortOrder[$0.id] == nil }
-            .sorted { w1, w2 in
-                let idx1 = lastKnownZIndex[w1.id] ?? Int.max
-                let idx2 = lastKnownZIndex[w2.id] ?? Int.max
-                return idx1 < idx2
-            }
+        let visibleIds = Set(sortedWindowIds)
 
-        var readjustedWindows = Set<CGWindowID>()
+        let unsortedWindows = windowsToReturn
+            .filter { !$0.title.isEmpty && !visibleIds.contains($0.id) }
+            .sorted { (lastKnownZIndex[$0.id] ?? Int.max) < (lastKnownZIndex[$1.id] ?? Int.max) }
 
-        for window in missingWindows {
+        for window in unsortedWindows {
             guard let previousIndex = lastKnownZIndex[window.id] else {
-                // insert end sort order list
-                let maxIndex = finalSortOrder.values.max() ?? 0
-                finalSortOrder[window.id] = maxIndex + 1
-                readjustedWindows.insert(window.id)
-                continue
-            }
-            
-            if previousIndex == 0 {
-                // insert window in sortORder at position one (moving all to below it)
-                for (id, index) in finalSortOrder {
-                    if index >= 1 {
-                        finalSortOrder[id] = index + 1
-                    }
-                }
-                finalSortOrder[window.id] = 1
-                readjustedWindows.insert(window.id)
+                sortedWindowIds.append(window.id)
                 continue
             }
 
-            // find all windows with index lower then the previous index
-            let windowsOnTop = finalSortOrder
-                .filter { $0.value < previousIndex }
-                .map { $0.key }
-            
-            // get all previous windows on top
-            let previousWindowOnTop = lastKnownZIndex
-                .filter { $0.value < previousIndex }
-                .map { $0.key }
-            
-            // compare the to lists and find the true net difference in windows on top
-            let currentSet = Set(windowsOnTop)
-            let previousSet = Set(previousWindowOnTop)
-            
-            // Windows placed on top that weren't there before (shifts us DOWN, so we add)
-            let addedWindowsOnTop = currentSet.subtracting(previousSet).count
-            
-            // Windows that were on top but are no longer there (shifts us UP, so we subtract)
-            let removedWindowsOnTop = previousSet.subtracting(currentSet).count
-            
-            // The net shift in position
-            let differenceWindowsOnTop = addedWindowsOnTop - removedWindowsOnTop
-            
-            // add to sortOrder in the position previousIndex + diferenceWindowsOnTop (with safe guards for max array lenght)
-            let newPosition = max(1, previousIndex + differenceWindowsOnTop)
-            
-            for (id, index) in finalSortOrder {
-                if index >= newPosition {
-                    finalSortOrder[id] = index + 1
-                }
+            var targetIndex = min(previousIndex, sortedWindowIds.count)
+
+            if targetIndex == 0 && !sortedWindowIds.isEmpty {
+                targetIndex = 1
             }
-            finalSortOrder[window.id] = newPosition
-            readjustedWindows.insert(window.id)
+
+            sortedWindowIds.insert(window.id, at: targetIndex)
         }
 
-        lastKnownZIndex = finalSortOrder
+        lastKnownZIndex.removeAll(keepingCapacity: true)
+        for (index, id) in sortedWindowIds.enumerated() {
+            lastKnownZIndex[id] = index
+        }
 
-        return results.sorted {
-            let order1 = finalSortOrder[$0.id] ?? Int.max
-            let order2 = finalSortOrder[$1.id] ?? Int.max
+        return windowsToReturn.sorted {
+            let order1 = lastKnownZIndex[$0.id] ?? Int.max
+            let order2 = lastKnownZIndex[$1.id] ?? Int.max
             return order1 < order2
         }
     }
