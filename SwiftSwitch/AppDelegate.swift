@@ -1,12 +1,19 @@
 import AppKit
-import SwiftUI
 
+@main
 class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsViewModel: SettingsViewModel?
     var appSwitcherViewModel: AppSwitcherViewModel?
     
     var windowCoordinator: WindowCoordinator?
     var menuBarManager: MenuBarManager?
+    
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Set activation policy to accessory so the app doesn't activate/dock icon when showing windows
@@ -38,6 +45,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if !isLaunchedAtLogin() {
             coordinator.showSettingsWindow()
         }
+    }
+    
+
+    
+    @objc private func showSettings() {
+        windowCoordinator?.showSettingsWindow()
     }
     
     private func setupObservers() {

@@ -1,12 +1,10 @@
 import Foundation
-import SwiftUI
 import AppKit
-import Combine
 
 enum SettingsKey: String {
     case shortcutModifier = "shortcutModifier"
     case launchAtLogin = "launchAtLogin"
-    case hideMenuBarIcon = "hideMenuBarIcon"
+    case showMenuBarIcon = "showMenuBarIcon"
 }
 
 extension NSNotification.Name {
@@ -39,17 +37,17 @@ enum ModifierKey: Int, CaseIterable, Identifiable {
     }
 }
 
-class SettingsViewModel: ObservableObject {
-    @Published var shortcutModifier: ModifierKey
-    @Published var launchAtLogin: Bool
-    @Published var hideMenuBarIcon: Bool
+class SettingsViewModel {
+    var shortcutModifier: ModifierKey
+    var launchAtLogin: Bool
+    var showMenuBarIcon: Bool
     
     private let userDefaults = UserDefaults.standard
     
     // Default values
     private static let defaultShortcutModifier: ModifierKey = .option
     private static let defaultLaunchAtLogin: Bool = false
-    private static let defaultHideMenuBarIcon: Bool = false
+    private static let defaultShowMenuBarIcon: Bool = true
     
     init() {
         let userDefaults = UserDefaults.standard
@@ -69,11 +67,11 @@ class SettingsViewModel: ObservableObject {
             return Self.defaultLaunchAtLogin
         }()
         
-        hideMenuBarIcon = {
-            if let value = userDefaults.object(forKey: SettingsKey.hideMenuBarIcon.rawValue) as? Bool {
+        showMenuBarIcon = {
+            if let value = userDefaults.object(forKey: SettingsKey.showMenuBarIcon.rawValue) as? Bool {
                 return value
             }
-            return Self.defaultHideMenuBarIcon
+            return Self.defaultShowMenuBarIcon
         }()
 
         LaunchAtLoginManager.shared.isEnabled = launchAtLogin
@@ -93,8 +91,8 @@ class SettingsViewModel: ObservableObject {
     }
     
     func toggleMenuBarVisibility() {
-        hideMenuBarIcon.toggle()
-        userDefaults.set(hideMenuBarIcon, forKey: SettingsKey.hideMenuBarIcon.rawValue)
+        showMenuBarIcon.toggle()
+        userDefaults.set(showMenuBarIcon, forKey: SettingsKey.showMenuBarIcon.rawValue)
         NotificationCenter.default.post(name: .menuBarVisibilityChanged, object: nil)
     }
 }

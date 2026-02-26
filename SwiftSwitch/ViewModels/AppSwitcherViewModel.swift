@@ -1,12 +1,21 @@
 import Foundation
-import SwiftUI
 import AppKit
-import Combine
 
-class AppSwitcherViewModel: ObservableObject {
-    @Published var windows: [WindowItem] = []
-    @Published var selectedIndex: Int = 0
-    @Published var isVisible: Bool = false
+class AppSwitcherViewModel {
+    var windows: [WindowItem] = [] {
+        didSet { onWindowsChanged?(windows) }
+    }
+    var selectedIndex: Int = 0 {
+        didSet { onSelectedIndexChanged?(selectedIndex) }
+    }
+    var isVisible: Bool = false {
+        didSet { onVisibilityChanged?(isVisible) }
+    }
+    
+    // Callbacks for View Controller
+    var onWindowsChanged: (([WindowItem]) -> Void)?
+    var onSelectedIndexChanged: ((Int) -> Void)?
+    var onVisibilityChanged: ((Bool) -> Void)?
     
     private var isRefreshing: Bool = false
     private var pendingCommit: Bool = false
@@ -16,7 +25,6 @@ class AppSwitcherViewModel: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var lastRefreshTime: Date?
     private let minimumRefreshInterval: TimeInterval = 0.1 // Throttle refreshes to max 10/sec
-    var onVisibilityChanged: ((Bool) -> Void)?
     
     init(settingsViewModel: SettingsViewModel) {
         self.settingsViewModel = settingsViewModel

@@ -61,7 +61,7 @@ class MenuBarManager: NSObject {
     }
     
     private func updateMenuBarVisibility() {
-        if settingsViewModel.hideMenuBarIcon {
+        if !settingsViewModel.showMenuBarIcon {
             statusItem?.isVisible = false
         } else {
             if statusItem == nil {

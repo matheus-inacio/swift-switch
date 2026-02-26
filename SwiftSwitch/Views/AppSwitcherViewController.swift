@@ -1,9 +1,7 @@
 import AppKit
-import Combine
 
 class AppSwitcherViewController: NSViewController {
     let viewModel: AppSwitcherViewModel
-    private var cancellables = Set<AnyCancellable>()
     
     // UI Elements
     private let scrollView = NSScrollView()
@@ -94,17 +92,17 @@ class AppSwitcherViewController: NSViewController {
         super.viewDidLoad()
         
         // Bindings
-        viewModel.$windows
-            .sink { [weak self] windows in
-                self?.updateWindows(windows)
-            }
-            .store(in: &cancellables)
-            
-        viewModel.$selectedIndex
-            .sink { [weak self] index in
-                self?.updateSelection(index)
-            }
-            .store(in: &cancellables)
+        viewModel.onWindowsChanged = { [weak self] windows in
+            self?.updateWindows(windows)
+        }
+        
+        viewModel.onSelectedIndexChanged = { [weak self] index in
+            self?.updateSelection(index)
+        }
+        
+        // Initial state
+        updateWindows(viewModel.windows)
+        updateSelection(viewModel.selectedIndex)
     }
     
     private func updateWindows(_ windows: [WindowItem]) {

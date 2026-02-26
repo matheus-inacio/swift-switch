@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import SwiftUI
 
 class WindowCoordinator: NSObject {
     var switcherWindow: AppSwitcherWindow?
@@ -71,17 +70,19 @@ class WindowCoordinator: NSObject {
         NSApp.setActivationPolicy(.regular)
         
         if settingsWindow == nil {
-            let hostingView = NSHostingView(rootView: SettingsView(viewModel: settingsViewModel))
+            let settingsVC = SettingsViewController(viewModel: settingsViewModel)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 500, height: 400),
-                styleMask: [.titled, .closable, .miniaturizable],
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
-            window.contentView = hostingView
+            window.contentViewController = settingsVC
             window.title = "SwiftSwitch Settings"
+            window.titlebarAppearsTransparent = true
             window.center()
             window.isReleasedWhenClosed = false
+            window.isRestorable = false
             window.delegate = self
             settingsWindow = window
         }

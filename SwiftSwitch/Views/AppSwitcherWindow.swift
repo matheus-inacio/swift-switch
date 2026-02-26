@@ -25,6 +25,7 @@ class AppSwitcherWindow: NSWindow {
         self.ignoresMouseEvents = false
         self.hasShadow = true
         self.isMovableByWindowBackground = false
+        self.isRestorable = false
         
         // Disable macOS window open/close animations so it is instant
         self.animationBehavior = .none
