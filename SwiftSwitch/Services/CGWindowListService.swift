@@ -1,5 +1,5 @@
-import AppKit
-import Quartz
+import Foundation
+import Cocoa
 
 final actor CGWindowListService {
     static let shared = CGWindowListService()
@@ -10,81 +10,88 @@ final actor CGWindowListService {
     private init() {}
 
     func getOnScreenWindows() async -> [WindowItem] {
-        // 1. Fetch Window Info off the actor's thread to avoid blocking it
-        async let allWindowsTask: [[String: Any]]? = Task.detached {
-            CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        // 1. Fetch and parse Window Info fully off the actor's executor
+        async let allWindowsTask: [RawWindow] = Task.detached {
+            guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+                return []
+            }
+            
+            var validWindows = [RawWindow]()
+            validWindows.reserveCapacity(windows.count)
+            
+            for entry in windows {
+                guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
+                
+                guard let sharing = entry[kCGWindowSharingState as String] as? Int, sharing != 0 else { continue }
+                
+                guard let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary else { continue }
+                
+                guard let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
+                
+                guard bounds.width > 50, bounds.height > 50 else { continue }
+                
+                guard !(bounds.width == bounds.height && bounds.height < 1000) else { continue }
+                
+                guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t else { continue }
+                
+                guard let alpha = entry[kCGWindowAlpha as String] as? CGFloat, alpha > 0 else { continue }
+                
+                guard let owner = entry[kCGWindowOwnerName as String] as? String, owner != "Window Server" else { continue }
+                
+                guard let windowId = entry[kCGWindowNumber as String] as? CGWindowID else { continue }
+                
+                let windowTitle = entry[kCGWindowName as String] as? String ?? ""
+                
+                validWindows.append(RawWindow(id: windowId, pid: pid, owner: owner, title: windowTitle))
+            }
+            return validWindows
         }.value
         
-        async let windowsOnScreenTask: [[String: Any]]? = Task.detached {
-            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        // Return an array to maintain physical OS z-index order
+        async let onScreenIDsTask: [CGWindowID] = Task.detached {
+            guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+                return []
+            }
+            return windows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
         }.value
         
-        guard let allWindows = await allWindowsTask else {
-            return []
-        }
+        let (parsedWindows, onScreenIDsArray) = await (allWindowsTask, onScreenIDsTask)
+        
+        guard !parsedWindows.isEmpty, !onScreenIDsArray.isEmpty else { return [] }
 
+        let onScreenWindowIDs = Set(onScreenIDsArray)
+        
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
 
-        // 2. Use a Task Group to fetch icons and build items in parallel
+        let appsByPID = Dictionary(
+            regularApps.map { ($0.processIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        // Use a Task Group to fetch icons and build items in parallel
         let windowsToReturn = await withTaskGroup(of: WindowItem?.self) { group in
             var seenPIDs = Set<pid_t>()
             var perAppZIndex: [pid_t: Int] = [:]
 
             // First Pass: Windows
-            for entry in allWindows {
-                guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else {
-                    continue
-                }
+            for window in parsedWindows {
+                guard let runningApp = appsByPID[window.pid] else { continue }
                 
-                guard let sharing = entry[kCGWindowSharingState as String] as? Int,
-                      sharing != 0 else {
+                guard !window.title.isEmpty || (window.owner == "System Settings" && onScreenWindowIDs.contains(window.id)) else {
                     continue
                 }
 
-                guard let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
-                      let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
-                    bounds.width > 50, bounds.height > 50 else {
-                    continue
-                }
-
-                guard !(bounds.width == bounds.height && bounds.height < 1000) else {
-                    continue
-                }
-
-                guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t,
-                      let runningApp = regularApps.first(where: { $0.processIdentifier == pid }) else {
-                    continue
-                }
-
-                guard let alpha = entry[kCGWindowAlpha as String] as? CGFloat, alpha > 0 else {
-                    continue
-                }
-
-                guard let owner = entry[kCGWindowOwnerName as String] as? String,
-                      owner != "Window Server" else {
-                    continue
-                }
-
-                guard let windowTitle = entry[kCGWindowName as String] as? String,
-                      !windowTitle.isEmpty else {
-                    continue
-                }
-
-                guard let windowId = entry[kCGWindowNumber as String] as? CGWindowID else {
-                    continue
-                }
-
-                let currentIndex = perAppZIndex[pid, default: 0]
-                perAppZIndex[pid] = currentIndex + 1
-                seenPIDs.insert(pid)
+                let currentIndex = perAppZIndex[window.pid, default: 0]
+                perAppZIndex[window.pid] = currentIndex + 1
+                seenPIDs.insert(window.pid)
 
                 group.addTask {
                     let icon = await self.iconService.icon(for: runningApp)
                     return WindowItem(
-                        id: windowId,
-                        pid: pid,
-                        appName: owner,
-                        title: windowTitle,
+                        id: window.id,
+                        pid: window.pid,
+                        appName: window.owner,
+                        title: window.title,
                         icon: icon,
                         isWindowless: false,
                         sameBoundsIndex: currentIndex
@@ -93,10 +100,12 @@ final actor CGWindowListService {
             }
 
             // Second Pass: Windowless Apps
-            for app in regularApps where !seenPIDs.contains(app.processIdentifier) {
-                if app.bundleIdentifier == Bundle.main.bundleIdentifier || app.bundleIdentifier == "com.apple.finder" {
-                    continue
-                }
+            let mainBundleID = Bundle.main.bundleIdentifier
+            for app in regularApps {
+                guard !seenPIDs.contains(app.processIdentifier) else { continue }
+                
+                let bundleID = app.bundleIdentifier
+                guard bundleID != mainBundleID, bundleID != "com.apple.finder" else { continue }
 
                 group.addTask {
                     let icon = await self.iconService.icon(for: app)
@@ -112,50 +121,38 @@ final actor CGWindowListService {
                 }
             }
 
-            // 3. Collect results
+            // 3. Collect results cleanly
             var groupResults = [WindowItem]()
             for await item in group {
-                if let item = item {
+                if let item {
                     groupResults.append(item)
                 }
             }
-
             return groupResults
         }
 
-        guard let windowsOnScreen = await windowsOnScreenTask else {
-            return windowsToReturn
-        }
+        // --- Z-Index & Sorting Logic ---
+        let windowIds = Set(windowsToReturn.map(\.id))
 
-        let windoIds = Set(windowsToReturn.map { $0.id })
-
-        var sortedWindowIds: [CGWindowID] = windowsOnScreen.compactMap { window in
-            guard let windowId = window[kCGWindowNumber as String] as? CGWindowID,
-                  windoIds.contains(windowId) else {
-                return nil
-            }
-            return windowId
-        }
-
+        // Maintain the OS provided order for the visible windows
+        var sortedWindowIds: [CGWindowID] = onScreenIDsArray.filter { windowIds.contains($0) }
         let visibleIds = Set(sortedWindowIds)
 
+        // Resolve unsorted windows natively without rebuilding closures
         let unsortedWindows = windowsToReturn
             .filter { !$0.title.isEmpty && !visibleIds.contains($0.id) }
-            .sorted { (lastKnownZIndex[$0.id] ?? Int.max) < (lastKnownZIndex[$1.id] ?? Int.max) }
+            .sorted { (lastKnownZIndex[$0.id] ?? .max) < (lastKnownZIndex[$1.id] ?? .max) }
 
         for window in unsortedWindows {
-            guard let previousIndex = lastKnownZIndex[window.id] else {
+            if let previousIndex = lastKnownZIndex[window.id] {
+                var targetIndex = min(previousIndex, sortedWindowIds.count)
+                if targetIndex == 0 && !sortedWindowIds.isEmpty {
+                    targetIndex = 1
+                }
+                sortedWindowIds.insert(window.id, at: targetIndex)
+            } else {
                 sortedWindowIds.append(window.id)
-                continue
             }
-
-            var targetIndex = min(previousIndex, sortedWindowIds.count)
-
-            if targetIndex == 0 && !sortedWindowIds.isEmpty {
-                targetIndex = 1
-            }
-
-            sortedWindowIds.insert(window.id, at: targetIndex)
         }
 
         lastKnownZIndex.removeAll(keepingCapacity: true)
@@ -164,22 +161,24 @@ final actor CGWindowListService {
         }
 
         return windowsToReturn.sorted {
-            let order1 = lastKnownZIndex[$0.id] ?? Int.max
-            let order2 = lastKnownZIndex[$1.id] ?? Int.max
-            return order1 < order2
+            (lastKnownZIndex[$0.id] ?? .max) < (lastKnownZIndex[$1.id] ?? .max)
         }
     }
     
-    func updateSelectedCache(windowId: CGWindowID){
-        guard let oldIdx = lastKnownZIndex[windowId] else {
-            return;
-        }
+    func updateSelectedCache(windowId: CGWindowID) {
+        guard let oldIdx = lastKnownZIndex[windowId] else { return }
 
-        for (id, index) in lastKnownZIndex {
-            if index < oldIdx {
-                lastKnownZIndex[id] = index + 1
-            }
+        for (id, index) in lastKnownZIndex where index < oldIdx {
+            lastKnownZIndex[id] = index + 1
         }
+        
         lastKnownZIndex[windowId] = 0
     }
+}
+
+private struct RawWindow: Sendable {
+    let id: CGWindowID
+    let pid: pid_t
+    let owner: String
+    let title: String
 }

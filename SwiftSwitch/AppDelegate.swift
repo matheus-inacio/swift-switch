@@ -93,32 +93,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 // MARK: - HotkeyManager Delegate
 extension AppDelegate: HotkeyManagerDelegate {
     
-    // 1. Tab (or Shift+Tab) pressed while Option held
-    func onSelectionChange(backward: Bool) {
+    func onTabPressed() {
         Task { @MainActor in
             guard let viewModel = appSwitcherViewModel else { return }
-            
-            if !viewModel.isVisible {
-                // Initial press: Show window
-                // This triggers the binding in WindowCoordinator to show the window
-                viewModel.showSwitcher()
-                
-                // IMPORTANT: The first press usually selects the *second* app (Switch to previous)
-                // If you want standard Alt-Tab behavior, you select Next immediately.
-                viewModel.selectNext()
-            } else {
-                // Subsequent press: Navigate
-                if backward {
-                    viewModel.selectPrevious()
-                } else {
-                    viewModel.selectNext()
-                }
-            }
+            viewModel.handleTab()
         }
     }
     
-    // 2. Option Released
-    func onSelectionCommit() {
+    func onShiftPressed() {
+        Task { @MainActor in
+            guard let viewModel = appSwitcherViewModel else { return }
+            viewModel.handleShift()
+        }
+    }
+    
+    func onModifierReleased() {
         Task { @MainActor in
             guard let viewModel = appSwitcherViewModel else { return }
             viewModel.commitSelection()

@@ -19,6 +19,7 @@ class AppSwitcherViewModel {
     
     private var isRefreshing: Bool = false
     private var pendingCommit: Bool = false
+    private var pendingNavigationSteps: Int = 0
     
     private let windowService = WindowService.shared
     private let settingsViewModel: SettingsViewModel
@@ -39,6 +40,7 @@ class AppSwitcherViewModel {
         
         isRefreshing = true
         pendingCommit = false
+        pendingNavigationSteps = 1 // The first Tab press is implied by opening
         
         Task { @MainActor in
             await refreshApps()
@@ -48,7 +50,7 @@ class AppSwitcherViewModel {
             if pendingCommit {
                 pendingCommit = false
                 if !windows.isEmpty {
-                    selectedIndex = windows.count > 1 ? 1 : 0
+                    selectedIndex = (pendingNavigationSteps % windows.count + windows.count) % windows.count
                     activateSelected()
                 }
                 return
@@ -56,8 +58,10 @@ class AppSwitcherViewModel {
             
             // Don't open the switcher if there are no windows to show
             guard !windows.isEmpty else { return }
-            // Always select second item (index 1) since first is current app
-            selectedIndex = windows.count > 1 ? 1 : 0
+            
+            selectedIndex = (pendingNavigationSteps % windows.count + windows.count) % windows.count
+            pendingNavigationSteps = 0
+            
             isVisible = true
             onVisibilityChanged?(true)
         }
@@ -109,14 +113,38 @@ class AppSwitcherViewModel {
     
     @MainActor
     func selectNext() {
+        if isRefreshing {
+            pendingNavigationSteps += 1
+            return
+        }
         guard !windows.isEmpty else { return }
         selectedIndex = (selectedIndex + 1) % windows.count
     }
     
     @MainActor
     func selectPrevious() {
+        if isRefreshing {
+            pendingNavigationSteps -= 1
+            return
+        }
         guard !windows.isEmpty else { return }
         selectedIndex = (selectedIndex - 1 + windows.count) % windows.count
+    }
+    
+    @MainActor
+    func handleTab() {
+        if isVisible || isRefreshing {
+            selectNext()
+        } else {
+            showSwitcher()
+        }
+    }
+    
+    @MainActor
+    func handleShift() {
+        if isVisible || isRefreshing {
+            selectPrevious()
+        }
     }
     
     @MainActor

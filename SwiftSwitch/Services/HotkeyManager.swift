@@ -1,14 +1,15 @@
 import Foundation
-import AppKit
 import CoreGraphics
 
 protocol HotkeyManagerDelegate: AnyObject {
-    /// Called when Tab is pressed while holding the modifier (forward) or when Shift is pressed while holding the modifier (backward)
-    /// - Parameter backward: true if modifier + Shift was pressed (backward), false if modifier + Tab was pressed (forward)
-    func onSelectionChange(backward: Bool)
+    /// Called when Modifier + Tab is pressed
+    func onTabPressed()
     
-    /// Called when the Modifier (Option) is released
-    func onSelectionCommit()
+    /// Called when Shift is pressed while Modifier is held
+    func onShiftPressed()
+    
+    /// Called when the Modifier is released
+    func onModifierReleased()
 }
 
 class HotkeyManager {
@@ -28,7 +29,10 @@ class HotkeyManager {
     
     // State tracking
     private var isMonitoring = false
-    private var wasOptionHeld = false
+    private var wasModifierHeld = false
+    private var wasShiftHeld = false
+    
+    private var shiftRepeatTimer: Timer?
     
     private init() {
         loadConfiguration()
@@ -105,38 +109,42 @@ class HotkeyManager {
     /// This method is called from the C-Function callback
     fileprivate func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         
-        // 1. Handle FlagsChanged (Detecting Option Release and Option + Shift)
+        // 1. Handle FlagsChanged (Detecting Option Release and Shift Press)
         if type == .flagsChanged {
             let flags = event.flags
-            let isOptionHeld = flags.contains(kTargetModifier)
+            let isModifierHeld = flags.contains(kTargetModifier)
+            let isShiftHeld = flags.contains(.maskShift)
             
-            // Detect when Shift is pressed while Option is already held (backward navigation)
-            // We only trigger when Option was already held and now Shift is also present
-            if wasOptionHeld && isOptionHeld && flags.contains(.maskShift) {
+            // Detect Modifier release
+            if !isModifierHeld && wasModifierHeld {
+                wasModifierHeld = false
+                wasShiftHeld = isShiftHeld
+                
                 DispatchQueue.main.async {
-                    self.delegate?.onSelectionChange(backward: true)
+                    self.stopShiftRepeat()
+                    self.delegate?.onModifierReleased()
+                }
+                return Unmanaged.passUnretained(event)
+            }
+            
+            // Detect Shift press while Modifier is held
+            if isModifierHeld {
+                if isShiftHeld && !wasShiftHeld {
+                    DispatchQueue.main.async {
+                        self.delegate?.onShiftPressed()
+                        self.startShiftRepeat()
+                    }
+                } else if !isShiftHeld && wasShiftHeld {
+                    DispatchQueue.main.async {
+                        self.stopShiftRepeat()
+                    }
                 }
             }
             
-            // If the target modifier (Option) is NO LONGER in the flags, it was released.
-            // Note: We check if the bitmask does NOT contain .maskAlternate
-            if !isOptionHeld {
-                // Reset state
-                wasOptionHeld = false
-                
-                // Determine if we need to commit actions.
-                // You might want to add a state check here (e.g., only commit if window is visible)
-                // but usually calling the delegate is safe.
-                
-                DispatchQueue.main.async {
-                    self.delegate?.onSelectionCommit()
-                }
-            } else {
-                wasOptionHeld = true
-            }
+            wasModifierHeld = isModifierHeld
+            wasShiftHeld = isShiftHeld
             
-            // We never consume FlagsChanged events, we just observe them.
-            // If we consumed them, other apps wouldn't know modifiers changed.
+            // Never consume FlagsChanged
             return Unmanaged.passUnretained(event)
         }
         
@@ -145,20 +153,24 @@ class HotkeyManager {
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             let flags = event.flags
             
-            // Check if it is Option + Tab (always forward navigation)
+            // Check if it is Modifier + Tab
             if keyCode == kTabKeyCode && flags.contains(kTargetModifier) {
                 
-                DispatchQueue.main.async {
-                    self.delegate?.onSelectionChange(backward: false)
+                // If Shift is also held, swallow the event completely
+                if flags.contains(.maskShift) {
+                    return nil
                 }
                 
-                // CRITICAL: Return nil to CONSUME the event.
-                // This stops the event from reaching the focused application.
+                DispatchQueue.main.async {
+                    self.delegate?.onTabPressed()
+                }
+                
+                // Consume the event
                 return nil
             }
         }
         
-        // Pass all other events through untouched
+        // Pass all other events through
         return Unmanaged.passUnretained(event)
     }
 
@@ -169,7 +181,25 @@ class HotkeyManager {
         }
     }
     
+    private func startShiftRepeat() {
+        stopShiftRepeat()
+        // Mimic standard OS key repeat: Initial delay of ~0.4s, then repeat every ~0.08s
+        shiftRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.delegate?.onShiftPressed()
+            self.shiftRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                self?.delegate?.onShiftPressed()
+            }
+        }
+    }
+    
+    private func stopShiftRepeat() {
+        shiftRepeatTimer?.invalidate()
+        shiftRepeatTimer = nil
+    }
+    
     deinit {
+        stopShiftRepeat()
         stopMonitoring()
     }
 }
