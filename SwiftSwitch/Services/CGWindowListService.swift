@@ -77,7 +77,7 @@ final actor CGWindowListService {
             for window in parsedWindows {
                 guard let runningApp = appsByPID[window.pid] else { continue }
                 
-                guard !window.title.isEmpty || (window.owner == "System Settings" && onScreenWindowIDs.contains(window.id)) else {
+                guard !window.title.isEmpty || (runningApp.bundleIdentifier == "com.apple.systempreferences" && onScreenWindowIDs.contains(window.id)) else {
                     continue
                 }
 
