@@ -46,9 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.showSettingsWindow()
         }
     }
-    
 
-    
     @objc private func showSettings() {
         windowCoordinator?.showSettingsWindow()
     }
