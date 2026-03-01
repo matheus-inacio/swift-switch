@@ -22,8 +22,8 @@
       "appearance" : "dark",
       "value" : {
         "linear-gradient" : [
-          "srgb:0.02070,0.06246,0.10952,1.00000",
-          "srgb:0.02786,0.08404,0.14735,1.00000"
+          "display-p3:0.16296,0.16296,0.16296,1.00000",
+          "display-p3:0.07681,0.07681,0.07681,1.00000"
         ],
         "orientation" : {
           "start" : {
@@ -49,6 +49,12 @@
         }
       ],
       "lighting" : "combined",
+      "opacity-specializations" : [
+        {
+          "appearance" : "dark",
+          "value" : 0.8
+        }
+      ],
       "shadow" : {
         "kind" : "layer-color",
         "opacity" : 0.94
@@ -62,13 +68,33 @@
     {
       "layers" : [
         {
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : "automatic"
+            }
+          ],
           "glass" : true,
           "image-name" : "window-back-flat.svg",
-          "name" : "window-back-flat"
+          "name" : "window-back-flat",
+          "opacity-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : 1
+            }
+          ]
         }
       ],
       "lighting" : "combined",
-      "opacity" : 0.8,
+      "opacity-specializations" : [
+        {
+          "value" : 0.8
+        },
+        {
+          "appearance" : "dark",
+          "value" : 0.71
+        }
+      ],
       "shadow" : {
         "kind" : "layer-color",
         "opacity" : 0.8
