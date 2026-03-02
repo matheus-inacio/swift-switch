@@ -26,6 +26,7 @@ xcodebuild \
   DEAD_CODE_STRIPPING=YES \
   clean build \
   CONFIGURATION_BUILD_DIR="$BUILD_DIR" \
+  "$@" \
   -quiet
 
 if [ ! -d "$APP_PATH" ]; then
