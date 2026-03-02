@@ -25,7 +25,7 @@ class AccessibilityManager {
         }
         
         #if DEBUG
-        print("🔍 Performing permission check (AXIsProcessTrustedWithOptions)...")
+        print("Performing permission check (AXIsProcessTrustedWithOptions)...")
         #endif
         
         // Official API: ask TCC whether this process is trusted for accessibility (no prompt).
@@ -36,12 +36,12 @@ class AccessibilityManager {
             lastSuccessfulCheck = Date()
             consecutiveFailures = 0
             #if DEBUG
-            print("✅ Permission check succeeded")
+            print("Permission check succeeded")
             #endif
         } else {
             consecutiveFailures += 1
             #if DEBUG
-            print("⚠️ Permission check failed: not trusted (attempt \(consecutiveFailures))")
+            print("Permission check failed: not trusted (attempt \(consecutiveFailures))")
             #endif
         }
         

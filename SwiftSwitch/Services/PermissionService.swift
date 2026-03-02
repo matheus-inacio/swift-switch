@@ -15,7 +15,7 @@ class PermissionService {
         // This shows the system prompt - we only do this once
         if !hasRequestedPermissions {
             hasRequestedPermissions = true
-            print("🔐 First launch - requesting accessibility permissions")
+            print("First launch - requesting accessibility permissions")
             
             // Use AccessibilityManager or call directly if simple
             // Using AccessibilityManager for consistency

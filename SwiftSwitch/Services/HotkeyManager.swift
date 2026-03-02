@@ -46,7 +46,7 @@ class HotkeyManager {
         } else {
             kTargetModifier = ModifierKey.option.cgEventFlag
         }
-        print("⚙️ [HotkeyManager] Configuration loaded. Target modifier: \(kTargetModifier.rawValue)")
+        print("[HotkeyManager] Configuration loaded. Target modifier: \(kTargetModifier.rawValue)")
     }
     
     /// Starts the Event Tap to intercept Modifier + Tab
@@ -66,8 +66,8 @@ class HotkeyManager {
             callback: eventTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            print("❌ [HotkeyManager] Failed to create Event Tap. Permission denied?")
-            print("👉 Please ensure the app has Accessibility Permissions in System Settings.")
+            print("[HotkeyManager] Failed to create Event Tap. Permission denied?")
+            print("Please ensure the app has Accessibility Permissions in System Settings.")
             return
         }
         
@@ -82,7 +82,7 @@ class HotkeyManager {
         CGEvent.tapEnable(tap: tap, enable: true)
         
         isMonitoring = true
-        print("✅ [HotkeyManager] Monitoring started via CGEventTap")
+        print("[HotkeyManager] Monitoring started via CGEventTap")
     }
     
     /// Stops monitoring and cleans up resources
@@ -101,7 +101,7 @@ class HotkeyManager {
         }
         
         isMonitoring = false
-        print("🛑 [HotkeyManager] Monitoring stopped")
+        print("[HotkeyManager] Monitoring stopped")
     }
     
     // MARK: - Internal Handling
@@ -177,7 +177,7 @@ class HotkeyManager {
     func restoreEventTap() {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: true)
-            print("♻️ [HotkeyManager] Tap restored after timeout.")
+            print("[HotkeyManager] Tap restored after timeout.")
         }
     }
     
@@ -215,7 +215,7 @@ private func eventTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: 
     
     // 2. Safety check: Reactivate if the system disabled us (e.g. due to slow response)
     if type == .tapDisabledByTimeout {
-        print("⚠️ [HotkeyManager] Tap disabled by timeout. Re-enabling...")
+        print("[HotkeyManager] Tap disabled by timeout. Re-enabling...")
         manager.restoreEventTap()
         return Unmanaged.passUnretained(event)
     }

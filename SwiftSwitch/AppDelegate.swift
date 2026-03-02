@@ -54,13 +54,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupObservers() {
         // Restart hotkey if user changes settings
         NotificationCenter.default.addObserver(forName: .shortcutChanged, object: nil, queue: .main) { _ in
-            print("ℹ️ Shortcut changed notification received")
+            print("Shortcut changed notification received")
             HotkeyManager.shared.loadConfiguration()
         }
         
         // Observe permission changes to auto-start if user grants access
         NotificationCenter.default.addObserver(forName: NSNotification.Name("AccessibilityPermissionChanged"), object: nil, queue: .main) { _ in
-            print("🔐 Permission changed notification received")
+            print("Permission changed notification received")
             // Invalidate the cache so next check will be fresh
             AccessibilityManager.shared.invalidateCache()
             // Try to start monitoring
