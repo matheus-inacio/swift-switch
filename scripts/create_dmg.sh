@@ -21,6 +21,7 @@ xcodebuild \
   -project "${APP_NAME}.xcodeproj" \
   -scheme "${APP_NAME}" \
   -configuration Release \
+  -destination "platform=macOS,arch=arm64" \
   STRIP_INSTALLED_PRODUCT=YES \
   COPY_PHASE_STRIP=YES \
   DEAD_CODE_STRIPPING=YES \
