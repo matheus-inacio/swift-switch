@@ -232,6 +232,10 @@ class WindowRowView: NSView {
         titleLabel.isBordered = false
         titleLabel.drawsBackground = false
         titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.usesSingleLineMode = true
+        titleLabel.maximumNumberOfLines = 1
+        titleLabel.cell?.truncatesLastVisibleLine = true
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
         
         addSubview(imageView)
