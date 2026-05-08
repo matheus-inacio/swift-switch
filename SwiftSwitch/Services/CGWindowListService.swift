@@ -28,6 +28,17 @@ final actor CGWindowListService {
                 
                 guard let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
                 
+                // Filter out phantom windows spawned by Electron/Chromium-based apps (e.g., Microsoft Teams).
+                // These frameworks often lazily initialize hidden or pre-warmed background windows 
+                // at exactly origin (0,0) with an 800x600 size before properly mapping or sizing them.
+                if bounds.minX == 0 && bounds.minY == 0 && bounds.width == 800 && bounds.height == 600 {
+                    continue
+                }
+                
+                if bounds.minX <= -10000 || bounds.minY <= -10000 {
+                    continue
+                }
+                
                 guard bounds.width > 50, bounds.height > 50 else { continue }
                 
                 guard !(bounds.width == bounds.height && bounds.height < 1000) else { continue }
@@ -41,7 +52,11 @@ final actor CGWindowListService {
                 guard let windowId = entry[kCGWindowNumber as String] as? CGWindowID else { continue }
                 
                 let windowTitle = entry[kCGWindowName as String] as? String ?? ""
-                
+
+                if windowTitle == "Window" {
+                    continue
+                }
+
                 validWindows.append(RawWindow(id: windowId, pid: pid, owner: owner, title: windowTitle, layer: layer, bounds: bounds))
             }
             return validWindows
@@ -77,7 +92,12 @@ final actor CGWindowListService {
             for window in parsedWindows {
                 guard let runningApp = appsByPID[window.pid] else { continue }
                 
-                guard !window.title.isEmpty || (runningApp.bundleIdentifier == "com.apple.systempreferences" && onScreenWindowIDs.contains(window.id)) else {
+                guard !window.title.isEmpty ||
+                window.owner == "Gemini" || 
+                (
+                    runningApp.bundleIdentifier == "com.apple.systempreferences" &&
+                    onScreenWindowIDs.contains(window.id)
+                ) else {
                     continue
                 }
 
