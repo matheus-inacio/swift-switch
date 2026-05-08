@@ -42,7 +42,7 @@ final actor CGWindowListService {
                 
                 let windowTitle = entry[kCGWindowName as String] as? String ?? ""
                 
-                validWindows.append(RawWindow(id: windowId, pid: pid, owner: owner, title: windowTitle))
+                validWindows.append(RawWindow(id: windowId, pid: pid, owner: owner, title: windowTitle, layer: layer, bounds: bounds))
             }
             return validWindows
         }.value
@@ -181,4 +181,6 @@ private struct RawWindow: Sendable {
     let pid: pid_t
     let owner: String
     let title: String
+    let layer: Int
+    let bounds: CGRect
 }
