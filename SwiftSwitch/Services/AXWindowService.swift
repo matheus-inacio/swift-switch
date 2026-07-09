@@ -115,47 +115,70 @@ final class AXWindowService {
             byPID[w.pid, default: []].append(w.id)
         }
         
-        var result = [CGWindowID: AXWindowAttributes]()
+        let pids = Array(byPID.keys)
+        guard !pids.isEmpty else { return [:] }
         
-        for (pid, wids) in byPID {
-            let appRef = AXUIElementCreateApplication(pid)
+        // Each PID's AX query is independent Mach IPC — run them all in parallel.
+        // With 10 apps @ ~1.5ms each, this cuts ~15ms serial to ~1.5ms (single slowest app).
+        let lock = NSLock()
+        var result = [CGWindowID: AXWindowAttributes]()
+        result.reserveCapacity(windows.count)
+        
+        DispatchQueue.concurrentPerform(iterations: pids.count) { index in
+            let pid = pids[index]
+            guard let wids = byPID[pid] else { return }
             
-            // Get the app's AX windows list
-            var windowList: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
-                  let axWindows = windowList as? [AXUIElement] else {
-                continue
-            }
+            let partial = self.queryAttributesForPID(pid: pid, wids: wids)
             
-            // Build wid → AXUIElement mapping
-            var axByWid = [CGWindowID: AXUIElement]()
-            for axWin in axWindows {
-                var wid: CGWindowID = 0
-                if _AXUIElementGetWindow(axWin, &wid) == .success, wid != 0 {
-                    axByWid[wid] = axWin
-                }
-            }
-            
-            // Read attributes for each requested wid
-            let keysToRead: [String] = [kAXSubroleAttribute, kAXRoleAttribute, kAXTitleAttribute]
-            
-            for wid in wids {
-                guard let axElement = axByWid[wid] else { continue }
-                
-                var values: CFArray?
-                let copyResult = AXUIElementCopyMultipleAttributeValues(axElement, keysToRead as CFArray, [], &values)
-                guard copyResult == .success, let valArray = values as? [AnyObject] else { continue }
-                
-                // Parse the results — AXValue errors come back as AXError wrapped in AXValue, not as strings
-                let subrole: String? = (valArray.count > 0) ? extractString(valArray[0]) : nil
-                let role: String? = (valArray.count > 1) ? extractString(valArray[1]) : nil
-                let title: String? = (valArray.count > 2) ? extractString(valArray[2]) : nil
-                
-                result[wid] = AXWindowAttributes(subrole: subrole, role: role, title: title)
+            if !partial.isEmpty {
+                lock.lock()
+                result.merge(partial) { _, new in new }
+                lock.unlock()
             }
         }
         
         return result
+    }
+    
+    /// Query AX attributes for all windows of a single PID. Thread-safe — no shared mutable state.
+    private func queryAttributesForPID(pid: pid_t, wids: [CGWindowID]) -> [CGWindowID: AXWindowAttributes] {
+        let appRef = AXUIElementCreateApplication(pid)
+        
+        // Get the app's AX windows list
+        var windowList: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
+              let axWindows = windowList as? [AXUIElement] else {
+            return [:]
+        }
+        
+        // Build wid → AXUIElement mapping
+        var axByWid = [CGWindowID: AXUIElement]()
+        for axWin in axWindows {
+            var wid: CGWindowID = 0
+            if _AXUIElementGetWindow(axWin, &wid) == .success, wid != 0 {
+                axByWid[wid] = axWin
+            }
+        }
+        
+        // Read attributes for each requested wid
+        let keysToRead: [String] = [kAXSubroleAttribute, kAXRoleAttribute, kAXTitleAttribute]
+        var partial = [CGWindowID: AXWindowAttributes]()
+        
+        for wid in wids {
+            guard let axElement = axByWid[wid] else { continue }
+            
+            var values: CFArray?
+            let copyResult = AXUIElementCopyMultipleAttributeValues(axElement, keysToRead as CFArray, [], &values)
+            guard copyResult == .success, let valArray = values as? [AnyObject] else { continue }
+            
+            let subrole: String? = (valArray.count > 0) ? extractString(valArray[0]) : nil
+            let role: String? = (valArray.count > 1) ? extractString(valArray[1]) : nil
+            let title: String? = (valArray.count > 2) ? extractString(valArray[2]) : nil
+            
+            partial[wid] = AXWindowAttributes(subrole: subrole, role: role, title: title)
+        }
+        
+        return partial
     }
     
     /// Safely extract a String from a CFTypeRef that may be an AXError placeholder.
