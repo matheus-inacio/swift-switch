@@ -226,7 +226,6 @@ final actor CGWindowListService {
         }
 
         // --- MRU-Based Sorting ---
-        // Replace the fragile z-index approach with MRU ordering that survives Space switches.
         // On-screen z-order seeds new windows; the MRU cache provides stable ordering for
         // off-screen windows. This mirrors alt-tab-macos's `lastFocusOrder` approach.
         

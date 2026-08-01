@@ -3,15 +3,15 @@ import CoreGraphics
 
 /// Lightweight persistent cache for window metadata that must survive across Space switches.
 ///
-/// SwiftSwitch's architecture is snapshot-based — each switcher invocation re-queries everything.
+/// SwiftSwitch's architecture is snapshot-based, each switcher invocation re-queries everything.
 /// When the user switches Spaces, AX's `kAXWindows` only returns windows on the CURRENT Space,
 /// so off-Space windows lose their titles and positions. This cache bridges that gap:
 ///
-/// - **Title cache**: Remembers the last known non-empty title per window ID. When AX/CG both
+/// - Title cache: Remembers the last known non-empty title per window ID. When AX/CG both
 ///   return empty (off-Space window), the cached title is used instead.
 ///
-/// - **MRU order**: Tracks Most Recently Used ordering across invocations. Unlike the transient
-///   z-index from `CGWindowListCopyWindowInfo`, MRU order is stable across Space switches — a
+/// - MRU order: Tracks Most Recently Used ordering across invocations. Unlike the transient
+///   z-index from `CGWindowListCopyWindowInfo`, MRU order is stable across Space switches, a
 ///   window's "last focused" position doesn't change just because it moved off-screen.
 final actor WindowCache {
     static let shared = WindowCache()
@@ -26,7 +26,7 @@ final actor WindowCache {
         titleCache[id]
     }
 
-    /// Updates the cached title — only stores non-empty values.
+    /// Updates the cached title, only stores non-empty values.
     func updateTitle(for id: CGWindowID, title: String) {
         guard !title.isEmpty else { return }
         titleCache[id] = title
