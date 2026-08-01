@@ -3,7 +3,7 @@ import AppKit
 import CoreGraphics
 import ApplicationServices
 
-final class AXWindowService {
+final class AXWindowService: @unchecked Sendable {
     static let shared = AXWindowService()
     
     private var axElementCache: [CGWindowID: AXUIElement] = [:]
@@ -71,7 +71,12 @@ final class AXWindowService {
         }
     }
 
-    private func findWindowByBruteForce(windowID targetID: CGWindowID, processID pid: pid_t) -> AXUIElement? {
+    /// Resolve an AXUIElement for a window via remote-token brute-force.
+    /// This is the ONLY way to reach windows on other Spaces — AX's `kAXWindows` only lists
+    /// current-Space windows. Same technique alt-tab-macos uses in `WindowElementAcquisition`.
+    /// - Parameter timeoutMs: Max time budget in milliseconds. Use 100ms for activation (user-initiated,
+    ///   worth waiting), 50ms for batch attribute queries (many windows, must stay responsive).
+    nonisolated func findWindowByBruteForce(windowID targetID: CGWindowID, processID pid: pid_t, timeoutMs: Int = 100) -> AXUIElement? {
         // A remoteToken for AX elements is 20 bytes: 4 bytes (PID) + 4 bytes (0) + 4 bytes ('coco') + 8 bytes (Element ID)
         var remoteToken = Data(count: 20)
         
@@ -79,8 +84,7 @@ final class AXWindowService {
         remoteToken.replaceSubrange(4..<8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
         remoteToken.replaceSubrange(8..<12, with: withUnsafeBytes(of: Int32(0x636f636f)) { Data($0) }) // 'coco' in hex
         
-        // Use standard GCD to limit execution time to 100ms
-        let timeout = DispatchTime.now() + .milliseconds(100)
+        let timeout = DispatchTime.now() + .milliseconds(timeoutMs)
         
         // Iterate from element ID 0 to 1000 guessing the Accessibility Window ID
         for axUiElementId: UInt64 in 0..<1000 {
@@ -108,7 +112,7 @@ final class AXWindowService {
     /// Read AX attributes (subrole, role, title) for a batch of windows grouped by PID.
     /// Returns a dictionary keyed by CGWindowID. Windows whose AX element can't be resolved
     /// are simply omitted — the caller treats missing entries as "not a real window".
-    func queryWindowAttributes(for windows: [(id: CGWindowID, pid: pid_t)]) -> [CGWindowID: AXWindowAttributes] {
+    nonisolated func queryWindowAttributes(for windows: [(id: CGWindowID, pid: pid_t)]) -> [CGWindowID: AXWindowAttributes] {
         // Group windows by PID so we read each app's kAXWindows only once.
         var byPID = [pid_t: [CGWindowID]]()
         for w in windows {
@@ -141,49 +145,54 @@ final class AXWindowService {
     }
     
     /// Query AX attributes for all windows of a single PID. Thread-safe — no shared mutable state.
-    private func queryAttributesForPID(pid: pid_t, wids: [CGWindowID]) -> [CGWindowID: AXWindowAttributes] {
+    /// Only reads from `kAXWindows` (current-Space windows). Off-Space windows are handled
+    /// separately via targeted brute-force in `CGWindowListService` for known cached windows only.
+    private nonisolated func queryAttributesForPID(pid: pid_t, wids: [CGWindowID]) -> [CGWindowID: AXWindowAttributes] {
         let appRef = AXUIElementCreateApplication(pid)
         
-        // Get the app's AX windows list
-        var windowList: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
-              let axWindows = windowList as? [AXUIElement] else {
-            return [:]
-        }
-        
-        // Build wid → AXUIElement mapping
+        // Build wid → AXUIElement mapping from the app's current-Space AX windows
         var axByWid = [CGWindowID: AXUIElement]()
-        for axWin in axWindows {
-            var wid: CGWindowID = 0
-            if _AXUIElementGetWindow(axWin, &wid) == .success, wid != 0 {
-                axByWid[wid] = axWin
+        var windowList: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appRef, kAXWindowsAttribute as CFString, &windowList) == .success,
+           let axWindows = windowList as? [AXUIElement] {
+            for axWin in axWindows {
+                var wid: CGWindowID = 0
+                if _AXUIElementGetWindow(axWin, &wid) == .success, wid != 0 {
+                    axByWid[wid] = axWin
+                }
             }
         }
         
-        // Read attributes for each requested wid
-        let keysToRead: [String] = [kAXSubroleAttribute, kAXRoleAttribute, kAXTitleAttribute]
+        // Read attributes for each resolved wid
         var partial = [CGWindowID: AXWindowAttributes]()
         
         for wid in wids {
             guard let axElement = axByWid[wid] else { continue }
-            
-            var values: CFArray?
-            let copyResult = AXUIElementCopyMultipleAttributeValues(axElement, keysToRead as CFArray, [], &values)
-            guard copyResult == .success, let valArray = values as? [AnyObject] else { continue }
-            
-            let subrole: String? = (valArray.count > 0) ? extractString(valArray[0]) : nil
-            let role: String? = (valArray.count > 1) ? extractString(valArray[1]) : nil
-            let title: String? = (valArray.count > 2) ? extractString(valArray[2]) : nil
-            
-            partial[wid] = AXWindowAttributes(subrole: subrole, role: role, title: title)
+            if let attrs = readAttributes(from: axElement) {
+                partial[wid] = attrs
+            }
         }
         
         return partial
     }
     
+    /// Read subrole, role, and title from an AX element in a single batch call.
+    private nonisolated func readAttributes(from element: AXUIElement) -> AXWindowAttributes? {
+        let keysToRead: [String] = [kAXSubroleAttribute, kAXRoleAttribute, kAXTitleAttribute]
+        var values: CFArray?
+        let copyResult = AXUIElementCopyMultipleAttributeValues(element, keysToRead as CFArray, [], &values)
+        guard copyResult == .success, let valArray = values as? [AnyObject] else { return nil }
+        
+        let subrole: String? = (valArray.count > 0) ? extractString(valArray[0]) : nil
+        let role: String? = (valArray.count > 1) ? extractString(valArray[1]) : nil
+        let title: String? = (valArray.count > 2) ? extractString(valArray[2]) : nil
+        
+        return AXWindowAttributes(subrole: subrole, role: role, title: title)
+    }
+    
     /// Safely extract a String from a CFTypeRef that may be an AXError placeholder.
     /// AXUIElementCopyMultipleAttributeValues returns AXValue-wrapped errors for missing attributes.
-    private func extractString(_ value: AnyObject) -> String? {
+    private nonisolated func extractString(_ value: AnyObject) -> String? {
         // Check if it's an AXValue (which signals an error placeholder)
         if CFGetTypeID(value) == AXValueGetTypeID() {
             return nil
@@ -199,8 +208,8 @@ struct AXWindowAttributes {
     let role: String?
     let title: String?
 }
-@_silgen_name("_AXUIElementGetWindow")
+@preconcurrency @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ identifier: inout CGWindowID) -> AXError
 
-@_silgen_name("_AXUIElementCreateWithRemoteToken") @discardableResult
+@preconcurrency @_silgen_name("_AXUIElementCreateWithRemoteToken") @discardableResult
 func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?

@@ -6,8 +6,7 @@ final actor CGWindowListService {
     static let shared = CGWindowListService()
     private let iconService = IconService.shared
     private let axWindowService = AXWindowService.shared
-    
-    private var lastKnownZIndex: [CGWindowID: Int] = [:]
+    private let windowCache = WindowCache.shared
 
     private init() {}
 
@@ -60,7 +59,21 @@ final actor CGWindowListService {
         
         let (parsedWindows, onScreenIDsArray) = await (allWindowsTask, onScreenIDsTask)
         
-        guard !parsedWindows.isEmpty, !onScreenIDsArray.isEmpty else { return [] }
+        guard !parsedWindows.isEmpty else { return [] }
+        
+        // Load cached data for title fallback and MRU ordering across Space switches
+        let cachedTitles = await windowCache.getMRUOrder().isEmpty
+            ? [CGWindowID: String]()
+            : await { () async -> [CGWindowID: String] in
+                var dict = [CGWindowID: String]()
+                for w in parsedWindows {
+                    if let t = await windowCache.cachedTitle(for: w.id) {
+                        dict[w.id] = t
+                    }
+                }
+                return dict
+            }()
+        let cachedMRU = Set(await windowCache.getMRUOrder())
 
         let onScreenWindowIDs = Set(onScreenIDsArray)
         
@@ -95,12 +108,18 @@ final actor CGWindowListService {
                 
                 // --- Window Discrimination (inspired by alt-tab-macos WindowDiscriminator) ---
                 
-                // Determine the title: prefer AX title, fall back to CG title
+                // Determine the title: AX title → CG title → cached title (survives Space switches)
+                // This cascade mirrors alt-tab-macos's `bestEffortTitle` — when a window moves
+                // off-Space, AX and CG both return empty, but the cache preserves the last known title.
                 let title: String
                 if let axTitle = ax?.title, !axTitle.isEmpty {
                     title = axTitle
-                } else {
+                } else if !window.cgTitle.isEmpty {
                     title = window.cgTitle
+                } else if let cached = cachedTitles[window.id] {
+                    title = cached
+                } else {
+                    title = ""
                 }
                 
                 // Size gate — alt-tab-macos uses width > 100 && height > 50
@@ -143,10 +162,14 @@ final actor CGWindowListService {
                         continue
                     }
                 } else {
-                    // No AX attributes available (app unresponsive or window not in AX).
-                    // Fall back to requiring a non-empty title AND being on-screen
-                    // to reduce phantom windows.
-                    guard !title.isEmpty && onScreenWindowIDs.contains(window.id) else {
+                    // No AX attributes available — the window is on another Space (most common
+                    // after a Space switch), or the app is unresponsive.
+                    //
+                    // Previously this gate rejected all titleless windows, which killed off-Space
+                    // windows whose titles couldn't be read. Now we also accept windows that are
+                    // known to the MRU cache (i.e., we've seen them before with valid titles).
+                    let isKnownWindow = cachedMRU.contains(window.id)
+                    guard !title.isEmpty || isKnownWindow else {
                         continue
                     }
                 }
@@ -202,48 +225,71 @@ final actor CGWindowListService {
             return groupResults
         }
 
-        // --- Z-Index & Sorting Logic ---
+        // --- MRU-Based Sorting ---
+        // Replace the fragile z-index approach with MRU ordering that survives Space switches.
+        // On-screen z-order seeds new windows; the MRU cache provides stable ordering for
+        // off-screen windows. This mirrors alt-tab-macos's `lastFocusOrder` approach.
+        
         let windowIds = Set(windowsToReturn.map(\.id))
-
-        // Maintain the OS provided order for the visible windows
-        var sortedWindowIds: [CGWindowID] = onScreenIDsArray.filter { windowIds.contains($0) }
-        let visibleIds = Set(sortedWindowIds)
-
-        // Resolve unsorted windows natively without rebuilding closures
-        let unsortedWindows = windowsToReturn
-            .filter { $0.id != 0 && !visibleIds.contains($0.id) }
-            .sorted { (lastKnownZIndex[$0.id] ?? .max) < (lastKnownZIndex[$1.id] ?? .max) }
-
-        for window in unsortedWindows {
-            if let previousIndex = lastKnownZIndex[window.id] {
-                var targetIndex = min(previousIndex, sortedWindowIds.count)
-                if targetIndex == 0 && !sortedWindowIds.isEmpty {
-                    targetIndex = 1
-                }
-                sortedWindowIds.insert(window.id, at: targetIndex)
-            } else {
-                sortedWindowIds.append(window.id)
-            }
-        }
-
-        lastKnownZIndex.removeAll(keepingCapacity: true)
-        for (index, id) in sortedWindowIds.enumerated() {
-            lastKnownZIndex[id] = index
-        }
-
-        return windowsToReturn.sorted {
-            (lastKnownZIndex[$0.id] ?? .max) < (lastKnownZIndex[$1.id] ?? .max)
-        }
-    }
-    
-    func updateSelectedCache(windowId: CGWindowID) {
-        guard let oldIdx = lastKnownZIndex[windowId] else { return }
-
-        for (id, index) in lastKnownZIndex where index < oldIdx {
-            lastKnownZIndex[id] = index + 1
+        let previousMRU = await windowCache.getMRUOrder()
+        
+        // Build a position map from the previous MRU order
+        var mruPosition = [CGWindowID: Int]()
+        for (index, id) in previousMRU.enumerated() {
+            mruPosition[id] = index
         }
         
-        lastKnownZIndex[windowId] = 0
+        // On-screen windows get their OS z-order; off-screen windows get their MRU position.
+        // New windows (not in MRU) go to the front (position -1).
+        let onScreenSet = Set(onScreenIDsArray)
+        
+        // Start with on-screen windows in their OS z-order
+        var sortedWindowIds: [CGWindowID] = onScreenIDsArray.filter { windowIds.contains($0) }
+        let visibleIds = Set(sortedWindowIds)
+        
+        // Append off-screen windows sorted by their MRU position (most recent first)
+        let offScreenWindows = windowsToReturn
+            .filter { $0.id != 0 && !visibleIds.contains($0.id) }
+            .sorted { (mruPosition[$0.id] ?? -1) < (mruPosition[$1.id] ?? -1) }
+        
+        for window in offScreenWindows {
+            sortedWindowIds.append(window.id)
+        }
+        
+        // Windowless apps go to the end
+        let windowlessIds = windowsToReturn.filter { $0.id == 0 }.map { $0.id }
+        sortedWindowIds.append(contentsOf: windowlessIds)
+        
+        // Build final position map for sorting
+        var finalPosition = [CGWindowID: Int]()
+        for (index, id) in sortedWindowIds.enumerated() {
+            finalPosition[id] = index
+        }
+        
+        let sorted = windowsToReturn.sorted {
+            (finalPosition[$0.id] ?? .max) < (finalPosition[$1.id] ?? .max)
+        }
+        
+        // 5. Update the persistent caches for next invocation
+        let realWindowIds = sorted.filter { $0.id != 0 }.map { $0.id }
+        await windowCache.recordMRU(order: realWindowIds)
+        
+        // Cache all resolved titles
+        let titleEntries = sorted.compactMap { item -> (id: CGWindowID, title: String)? in
+            guard item.id != 0, !item.title.isEmpty else { return nil }
+            return (id: item.id, title: item.title)
+        }
+        await windowCache.updateTitles(from: titleEntries)
+        
+        // Prune stale cache entries for windows that no longer exist
+        let allValidIds = Set(parsedWindows.map { $0.id })
+        await windowCache.cleanup(validIds: allValidIds)
+        
+        return sorted
+    }
+    
+    func updateSelectedCache(windowId: CGWindowID) async {
+        await windowCache.bumpToFront(windowId: windowId)
     }
 }
 
@@ -266,7 +312,7 @@ enum WindowDiscriminator {
     /// Check if a non-standard-subrole window should be accepted based on app-specific rules.
     /// These are apps that use AXUnknown, AXFloatingWindow, or other non-standard subroles
     /// for their main windows.
-    static func isAppSpecificException(
+    nonisolated static func isAppSpecificException(
         bundleId: String?,
         appName: String,
         title: String,
@@ -349,7 +395,7 @@ enum WindowDiscriminator {
     /// Additional checks for windows that passed the subrole gate.
     /// These are "must have" conditions for specific apps — even with a standard subrole,
     /// some apps generate non-window UI that slips through.
-    static func passesAppSpecificChecks(
+    nonisolated static func passesAppSpecificChecks(
         bundleId: String?,
         title: String,
         subrole: String?,
