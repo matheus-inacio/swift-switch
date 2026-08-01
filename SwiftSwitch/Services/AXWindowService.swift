@@ -4,7 +4,7 @@ import CoreGraphics
 import ApplicationServices
 
 final class AXWindowService: @unchecked Sendable {
-    static let shared = AXWindowService()
+    nonisolated static let shared = AXWindowService()
     
     private var axElementCache: [CGWindowID: AXUIElement] = [:]
     
@@ -209,7 +209,7 @@ struct AXWindowAttributes {
     let title: String?
 }
 @preconcurrency @_silgen_name("_AXUIElementGetWindow")
-func _AXUIElementGetWindow(_ element: AXUIElement, _ identifier: inout CGWindowID) -> AXError
+nonisolated func _AXUIElementGetWindow(_ element: AXUIElement, _ identifier: inout CGWindowID) -> AXError
 
 @preconcurrency @_silgen_name("_AXUIElementCreateWithRemoteToken") @discardableResult
-func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?
+nonisolated func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?

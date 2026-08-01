@@ -75,7 +75,7 @@ final actor CGWindowListService {
             }()
         let cachedMRU = Set(await windowCache.getMRUOrder())
 
-        let onScreenWindowIDs = Set(onScreenIDsArray)
+
         
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
 
@@ -241,7 +241,7 @@ final actor CGWindowListService {
         
         // On-screen windows get their OS z-order; off-screen windows get their MRU position.
         // New windows (not in MRU) go to the front (position -1).
-        let onScreenSet = Set(onScreenIDsArray)
+
         
         // Start with on-screen windows in their OS z-order
         var sortedWindowIds: [CGWindowID] = onScreenIDsArray.filter { windowIds.contains($0) }
